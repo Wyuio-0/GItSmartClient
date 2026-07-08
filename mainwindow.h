@@ -52,6 +52,7 @@ private:
     void openAiSettingsDialog();
     void openPreferencesDialog();
     void openHelpDialog();
+    bool ensureRemoteBranchBinding();
     void toggleFileSelection(QListWidgetItem *item);
     QString formatFileEntryText(const FileEntry &entry) const;
     int findFileIndexByName(const QString &fileName) const;
@@ -63,6 +64,9 @@ private:
     QString m_currentBranch;
     QString m_currentRepoPath;
     QString m_operationState;
+    QString m_boundRemoteBranch;
+    QStringList m_remoteBranches;
+    bool m_hasUpstreamBinding;
     QLabel *m_branchLabel;
     QLabel *m_repoLabel;
     QLabel *m_statsLabel;

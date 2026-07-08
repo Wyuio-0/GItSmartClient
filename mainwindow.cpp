@@ -8,6 +8,7 @@
 #include "ui_mainwindow.h"
 
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QLabel>
 #include <QListWidgetItem>
 #include <QMenu>
@@ -52,6 +53,14 @@ void MainWindow::setupPrototypeData()
     m_currentBranch = QStringLiteral("main");
     m_currentRepoPath = QString();
     m_operationState = QStringLiteral("未打开仓库");
+    m_boundRemoteBranch.clear();
+    m_remoteBranches = {
+        QStringLiteral("origin/main"),
+        QStringLiteral("origin/feature/prototype"),
+        QStringLiteral("origin/release/v2.0"),
+        QStringLiteral("origin/hotfix/ui")
+    };
+    m_hasUpstreamBinding = false;
 
     m_files = {
         {QStringLiteral("mainwindow.cpp"), FileState::Modified, true, true,
@@ -140,6 +149,10 @@ void MainWindow::setupConnections()
             return;
         }
 
+        if (!ensureRemoteBranchBinding()) {
+            return;
+        }
+
         for (FileEntry &entry : m_files) {
             const bool shouldMarkClean = (entry.selectable && entry.selected) || entry.state == FileState::Untracked;
             if (shouldMarkClean) {
@@ -160,7 +173,7 @@ void MainWindow::setupConnections()
         refreshFileList();
         refreshCommitPanelState();
         showHistoryView();
-        refreshStatusBar(QStringLiteral("提交成功（原型模拟）"));
+        refreshStatusBar(QStringLiteral("提交成功（原型模拟），已绑定 %1").arg(m_boundRemoteBranch));
     });
 }
 
@@ -337,6 +350,8 @@ void MainWindow::openBranchDialog()
     }
 
     m_currentBranch = dialog.selectedBranch();
+    m_hasUpstreamBinding = false;
+    m_boundRemoteBranch.clear();
     refreshStatusBar(QStringLiteral("已切换到分支 %1（原型模拟）").arg(m_currentBranch));
 }
 
@@ -361,6 +376,33 @@ void MainWindow::openHelpDialog()
     HelpDialog dialog(this);
     dialog.exec();
     refreshStatusBar(QStringLiteral("已查看使用文档"));
+}
+
+bool MainWindow::ensureRemoteBranchBinding()
+{
+    if (m_hasUpstreamBinding) {
+        return true;
+    }
+
+    bool confirmed = false;
+    const QString remoteBranch = QInputDialog::getItem(this,
+                                                       QStringLiteral("绑定远端分支"),
+                                                       QStringLiteral("当前分支 %1 尚未绑定远端分支，请选择一个远端分支：")
+                                                           .arg(m_currentBranch),
+                                                       m_remoteBranches,
+                                                       0,
+                                                       false,
+                                                       &confirmed);
+
+    if (!confirmed || remoteBranch.trimmed().isEmpty()) {
+        refreshStatusBar(QStringLiteral("提交已取消：当前分支未绑定远端分支"));
+        return false;
+    }
+
+    m_boundRemoteBranch = remoteBranch;
+    m_hasUpstreamBinding = true;
+    refreshStatusBar(QStringLiteral("已将 %1 绑定到 %2（原型模拟）").arg(m_currentBranch, m_boundRemoteBranch));
+    return true;
 }
 
 void MainWindow::toggleFileSelection(QListWidgetItem *item)
