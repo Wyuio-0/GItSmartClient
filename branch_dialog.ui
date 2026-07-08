@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>BranchDialog</class>
+ <widget class="QDialog" name="BranchDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>560</width>
+    <height>420</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>切换分支</string>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayoutRoot">
+   <item>
+    <widget class="QLineEdit" name="editBranchSearch">
+     <property name="placeholderText">
+      <string>搜索分支</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="horizontalLayoutLists">
+     <item>
+      <widget class="QGroupBox" name="groupLocalBranches">
+       <property name="title">
+        <string>本地分支</string>
+       </property>
+       <layout class="QVBoxLayout" name="verticalLayoutLocal">
+        <item>
+         <widget class="QListWidget" name="listLocalBranches"/>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QGroupBox" name="groupRemoteBranches">
+       <property name="title">
+        <string>远程分支</string>
+       </property>
+       <layout class="QVBoxLayout" name="verticalLayoutRemote">
+        <item>
+         <widget class="QListWidget" name="listRemoteBranches"/>
+        </item>
+       </layout>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="horizontalLayoutButtons">
+     <item>
+      <spacer name="horizontalSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="buttonSwitch">
+       <property name="text">
+        <string>切换</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="buttonCancel">
+       <property name="text">
+        <string>取消</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
