@@ -12,6 +12,7 @@ SOURCES += \
     ai_settings_dialog.cpp \
     branch_dialog.cpp \
     clone_dialog.cpp \
+    gitservice.cpp \
     help_dialog.cpp \
     main.cpp \
     mainwindow.cpp \
@@ -21,6 +22,7 @@ HEADERS += \
     ai_settings_dialog.h \
     branch_dialog.h \
     clone_dialog.h \
+    gitservice.h \
     help_dialog.h \
     mainwindow.h \
     preferences_dialog.h

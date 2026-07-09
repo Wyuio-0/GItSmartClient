@@ -1,34 +1,46 @@
-#include "mainwindow.h"
+﻿#include "mainwindow.h"
 
 #include "ai_settings_dialog.h"
 #include "branch_dialog.h"
 #include "clone_dialog.h"
+#include "gitservice.h"
 #include "help_dialog.h"
 #include "preferences_dialog.h"
 #include "ui_mainwindow.h"
 
 #include <QAction>
-#include <QCursor>
+#include <QBrush>
+#include <QDir>
 #include <QFileDialog>
+#include <QGuiApplication>
 #include <QHBoxLayout>
-#include <QInputDialog>
+#include <QHeaderView>
 #include <QLabel>
-#include <QListWidgetItem>
+#include <QMap>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPoint>
 #include <QPushButton>
+#include <QSet>
+#include <QStringList>
+#include <QTimer>
 #include <QTreeWidgetItem>
+#include <QTreeWidget>
+#include <QWindow>
 
 namespace {
-constexpr int FileNameRole = Qt::UserRole;
-}
+constexpr int PathColumn = 0;
+constexpr int StatusColumn = 1;
+constexpr int FullPathRole = Qt::UserRole;
+constexpr int KindRole = Qt::UserRole + 1;   // "dir" / "file"
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
     , m_remoteAction(nullptr)
     , m_refreshButton(nullptr)
-    , m_branchLabel(nullptr)
+    , m_debounceTimer(nullptr)
     , m_repoLabel(nullptr)
     , m_statsLabel(nullptr)
     , m_operationLabel(nullptr)
@@ -40,7 +52,7 @@ MainWindow::MainWindow(QWidget *parent)
     ui->toolBarMain->insertAction(ui->actionPush, m_remoteAction);
     ui->actionSwitchBranch->setText(QStringLiteral("Branch"));
 
-    m_refreshButton = new QPushButton(QStringLiteral("Refresh"), this);
+    m_refreshButton = new QPushButton(QStringLiteral("刷新"), this);
     auto *filesFooter = new QWidget(this);
     auto *filesFooterLayout = new QHBoxLayout(filesFooter);
     filesFooterLayout->setContentsMargins(0, 0, 0, 0);
@@ -52,17 +64,28 @@ MainWindow::MainWindow(QWidget *parent)
     filesFooterLayout->addWidget(m_refreshButton);
     ui->verticalLayoutFiles->addWidget(filesFooter);
 
-    setupPrototypeData();
+    // 防抖计时器：避免频繁/连续的焦点变化导致重复刷新。
+    m_debounceTimer = new QTimer(this);
+    m_debounceTimer->setSingleShot(true);
+    m_debounceTimer->setInterval(300);
+
+    if (ui->treeFiles != nullptr) {
+        ui->treeFiles->setColumnCount(2);
+        ui->treeFiles->setHeaderLabels(QStringList{QStringLiteral("路径"), QStringLiteral("状态")});
+        ui->treeFiles->setRootIsDecorated(true);
+        ui->treeFiles->setAlternatingRowColors(true);
+        ui->treeFiles->setUniformRowHeights(true);
+        ui->treeFiles->header()->setSectionResizeMode(PathColumn, QHeaderView::Stretch);
+        ui->treeFiles->header()->setSectionResizeMode(StatusColumn, QHeaderView::ResizeToContents);
+    }
+
     setupStatusBar();
-    populateHistoryView();
     setupConnections();
-    switchToWelcomeState();
+    refreshFileTree();
+    refreshStatusBar(QStringLiteral("未打开仓库"));
 
     ui->splitterMain->setSizes({420, 780});
     ui->frameCommitBar->setVisible(false);
-    refreshFileList();
-    refreshCommitPanelState();
-    refreshStatusBar();
 }
 
 MainWindow::~MainWindow()
@@ -70,253 +93,335 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
-void MainWindow::setupPrototypeData()
-{
-    m_currentBranch = QStringLiteral("main");
-    m_currentRepoPath = QString();
-    m_operationState = QStringLiteral("未打开仓库");
-    m_boundRemoteBranch.clear();
-    m_remoteNames = {
-        QStringLiteral("origin")
-    };
-    m_remoteBranches = {
-        QStringLiteral("origin/main"),
-        QStringLiteral("origin/feature/prototype"),
-        QStringLiteral("origin/release/v2.0"),
-        QStringLiteral("origin/hotfix/ui")
-    };
-    m_hasUpstreamBinding = false;
-
-    m_files = {
-        {QStringLiteral("mainwindow.cpp"), FileState::Modified, true, false,
-         QStringLiteral("#include \"mainwindow.h\"\n\nvoid MainWindow::setupPrototypeData()\n{\n    // prototype state\n}\n")},
-        {QStringLiteral("gitservice.cpp"), FileState::Modified, true, false,
-         QStringLiteral("void GitService::refreshStatus()\n{\n    // todo: integrate real git logic\n}\n")},
-        {QStringLiteral("README.md"), FileState::Untracked, false, false,
-         QStringLiteral("# Git 智能客户端\n\n当前为原型界面，尚未接入真实 Git 能力。\n")},
-        {QStringLiteral("config.h"), FileState::Clean, false, false,
-         QStringLiteral("#pragma once\n\n#define APP_NAME \"GitClient\"\n")},
-        {QStringLiteral("branch_dialog.cpp"), FileState::Clean, false, false,
-         QStringLiteral("#include \"branch_dialog.h\"\n\n// prototype dialog implementation\n")}
-    };
-}
-
 void MainWindow::setupConnections()
 {
     connect(ui->actionOpenRepository, &QAction::triggered, this, &MainWindow::openRepositoryPrototype);
+    connect(ui->actionInitRepository, &QAction::triggered, this, &MainWindow::initRepository);
     connect(ui->actionCloneRepository, &QAction::triggered, this, &MainWindow::cloneRepositoryPrototype);
     connect(ui->actionExitApp, &QAction::triggered, this, &QWidget::close);
-    connect(ui->actionSwitchBranch, &QAction::triggered, this, &MainWindow::openBranchDialog);
     connect(ui->actionPush, &QAction::triggered, this, [this]() {
-        refreshStatusBar(QStringLiteral("Push 功能暂未接入，当前为原型模式"));
+        refreshStatusBar(QStringLiteral("Push 功能暂未接入"));
     });
     connect(ui->actionFetch, &QAction::triggered, this, [this]() {
-        refreshStatusBar(QStringLiteral("Fetch 功能暂未接入，当前为原型模式"));
+        refreshStatusBar(QStringLiteral("Fetch 功能暂未接入"));
     });
-    connect(m_remoteAction, &QAction::triggered, this, &MainWindow::openRemoteMenu);
+    connect(m_remoteAction, &QAction::triggered, this, [this]() {
+        refreshStatusBar(QStringLiteral("远端管理功能暂未接入"));
+    });
     connect(ui->actionPull, &QAction::triggered, this, [this]() {
-        refreshStatusBar(QStringLiteral("Pull 功能暂未接入，当前为原型模式"));
+        refreshStatusBar(QStringLiteral("Pull 功能暂未接入"));
     });
-    connect(ui->actionAiSettings, &QAction::triggered, this, &MainWindow::openAiSettingsDialog);
-    connect(ui->actionPreferences, &QAction::triggered, this, &MainWindow::openPreferencesDialog);
-    connect(ui->actionHelpDocs, &QAction::triggered, this, &MainWindow::openHelpDialog);
+    connect(ui->actionAiSettings, &QAction::triggered, this, [this]() {
+        AiSettingsDialog dialog(this);
+        dialog.exec();
+    });
+    connect(ui->actionPreferences, &QAction::triggered, this, [this]() {
+        PreferencesDialog dialog(this);
+        dialog.exec();
+    });
+    connect(ui->actionHelpDocs, &QAction::triggered, this, [this]() {
+        HelpDialog dialog(this);
+        dialog.exec();
+    });
     connect(ui->actionAbout, &QAction::triggered, this, [this]() {
         QMessageBox::about(this,
                            QStringLiteral("关于 Git 智能客户端"),
-                           QStringLiteral("Git 智能客户端 v2.0 原型\n\n仅用于展示界面骨架与导航流程。"));
+                           QStringLiteral("Git 智能客户端：基于 git 命令行的简易仓库浏览工具。"));
     });
-
     connect(ui->buttonOpenRepoWelcome, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);
+    connect(ui->buttonInitRepoWelcome, &QPushButton::clicked, this, &MainWindow::initRepository);
     connect(ui->buttonCloneRepoWelcome, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
-    connect(ui->buttonClosePreview, &QPushButton::clicked, this, &MainWindow::showHistoryView);
-    connect(m_refreshButton, &QPushButton::clicked, this, &MainWindow::refreshWorkspaceStatusPrototype);
-    connect(ui->editFileSearch, &QLineEdit::textChanged, this, [this]() { refreshFileList(); });
-    connect(ui->checkChangedOnly, &QCheckBox::toggled, this, [this]() { refreshFileList(); });
-    connect(ui->listFiles, &QListWidget::itemClicked, this, &MainWindow::toggleFileSelection);
-    connect(ui->listFiles, &QListWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        QListWidgetItem *item = ui->listFiles->itemAt(pos);
-        if (!item) {
-            return;
-        }
+    connect(ui->buttonCommit, &QPushButton::clicked, this, &MainWindow::onCommit);
 
-        QMenu menu(this);
-        QAction *previewAction = menu.addAction(QStringLiteral("查看文件内容"));
-        QAction *selectedAction = menu.exec(ui->listFiles->viewport()->mapToGlobal(pos));
-        if (selectedAction == previewAction) {
-            showFilePreview(item->data(FileNameRole).toString());
-        }
-    });
+    if (m_refreshButton != nullptr) {
+        connect(m_refreshButton, &QPushButton::clicked, this, &MainWindow::onRefreshFileStatus);
+    }
+    if (ui->editFileSearch != nullptr) {
+        connect(ui->editFileSearch, &QLineEdit::textChanged, this, [this]() { refreshFileTree(); });
+    }
+    if (ui->checkChangedOnly != nullptr) {
+        connect(ui->checkChangedOnly, &QCheckBox::toggled, this, [this]() { refreshFileTree(); });
+    }
+    if (ui->treeFiles != nullptr) {
+        connect(ui->treeFiles, &QTreeWidget::itemClicked, this, &MainWindow::onTreeItemClicked);
+        connect(ui->treeFiles, &QTreeWidget::customContextMenuRequested,
+                this, &MainWindow::onTreeItemContextMenuRequested);
+    }
 
-    connect(ui->buttonGenerateMessage, &QPushButton::clicked, this, [this]() {
-        if (selectedModifiedCount() == 0) {
-            return;
-        }
-
-        QStringList selectedFiles;
-        for (const FileEntry &entry : std::as_const(m_files)) {
-            if (entry.selectable && entry.selected) {
-                selectedFiles << entry.name;
-            }
-        }
-
-        ui->editCommitMessage->setText(
-            QStringLiteral("feat(ui): 更新 %1 原型交互").arg(selectedFiles.join(QStringLiteral(", "))));
-        refreshStatusBar(QStringLiteral("已生成占位提交说明"));
-    });
-
-    connect(ui->buttonCommit, &QPushButton::clicked, this, [this]() {
-        if (selectedModifiedCount() == 0) {
-            return;
-        }
-
-        if (ui->editCommitMessage->text().trimmed().isEmpty()) {
-            QMessageBox::warning(this,
-                                 QStringLiteral("提交说明为空"),
-                                 QStringLiteral("请先填写提交说明，再执行原型提交。"));
-            return;
-        }
-
-        if (!ensureRemoteBranchBinding()) {
-            return;
-        }
-
-        for (FileEntry &entry : m_files) {
-            const bool shouldMarkClean = entry.state == FileState::Modified && entry.selected;
-            if (shouldMarkClean) {
-                entry.state = FileState::Clean;
-                entry.selected = false;
-                entry.selectable = false;
-            }
-        }
-
-        auto *commitItem = new QTreeWidgetItem(QStringList()
-                                               << QStringLiteral("* %1  %2")
-                                                      .arg(QStringLiteral("n9p8q7r"))
-                                                      .arg(ui->editCommitMessage->text().trimmed()));
-        ui->treeHistory->insertTopLevelItem(0, commitItem);
-        ui->treeHistory->setCurrentItem(commitItem);
-
-        ui->editCommitMessage->clear();
-        refreshFileList();
-        refreshCommitPanelState();
-        showHistoryView();
-        refreshStatusBar(QStringLiteral("提交成功（原型模拟），已绑定 %1").arg(m_boundRemoteBranch));
-    });
+    // 事件驱动的焦点监听：当应用焦点回到本窗口时，触发一次刷新。
+    // 不使用任何轮询（不设置 QTimer 的重复触发）。
+    if (m_debounceTimer != nullptr) {
+        connect(m_debounceTimer, &QTimer::timeout, this, &MainWindow::onRefreshFileStatus);
+    }
+    QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+    if (app != nullptr) {
+        connect(app, &QGuiApplication::focusWindowChanged,
+                this, &MainWindow::onApplicationFocusChanged);
+    }
 }
 
 void MainWindow::setupStatusBar()
 {
-    m_branchLabel = new QLabel(this);
-    m_repoLabel = new QLabel(this);
-    m_statsLabel = new QLabel(this);
-    m_operationLabel = new QLabel(this);
+    m_repoLabel = new QLabel(QStringLiteral("仓库：-"), this);
+    m_statsLabel = new QLabel(QStringLiteral("↑0 ↓0"), this);
+    m_operationLabel = new QLabel(QStringLiteral("状态：-"), this);
 
-    statusBar()->addWidget(m_branchLabel);
     statusBar()->addWidget(m_repoLabel, 1);
     statusBar()->addPermanentWidget(m_statsLabel);
     statusBar()->addPermanentWidget(m_operationLabel);
 }
 
-void MainWindow::populateHistoryView()
+bool MainWindow::isChangedOnlyFilter() const
 {
-    ui->treeHistory->clear();
-    ui->treeHistory->setHeaderHidden(true);
-
-    auto *latest = new QTreeWidgetItem(QStringList() << QStringLiteral("* a1b2c3d  初始化主窗口布局"));
-    auto *feature = new QTreeWidgetItem(QStringList() << QStringLiteral("* e4f5g6h  增加右侧面板切换"));
-    auto *child1 = new QTreeWidgetItem(QStringList() << QStringLiteral("* i7j8k9l  预留文件预览页"));
-    auto *child2 = new QTreeWidgetItem(QStringList() << QStringLiteral("* m0n1o2p  补充提交区占位交互"));
-    auto *legacy = new QTreeWidgetItem(QStringList() << QStringLiteral("* q3r4s5t  初始化工程"));
-
-    feature->addChild(child1);
-    feature->addChild(child2);
-
-    ui->treeHistory->addTopLevelItem(latest);
-    ui->treeHistory->addTopLevelItem(feature);
-    ui->treeHistory->addTopLevelItem(legacy);
-    ui->treeHistory->expandAll();
-    ui->treeHistory->setCurrentItem(latest);
+    return ui->checkChangedOnly != nullptr && ui->checkChangedOnly->isChecked();
 }
 
-void MainWindow::switchToWelcomeState()
+QString MainWindow::searchKeyword() const
 {
-    ui->stackedMain->setCurrentWidget(ui->pageWelcome);
-    ui->frameCommitBar->setVisible(false);
-    showHistoryView();
-    refreshCommitPanelState();
-    refreshStatusBar(QStringLiteral("未打开仓库"));
+    if (ui->editFileSearch == nullptr) {
+        return QString();
+    }
+    return ui->editFileSearch->text().trimmed();
 }
 
-void MainWindow::switchToRepositoryState(const QString &repoPath, const QString &branchName)
+QString MainWindow::describeStatus(const GitService::FileStatus &status) const
 {
-    setupPrototypeData();
-    populateHistoryView();
-
-    m_currentRepoPath = repoPath;
-    m_currentBranch = branchName;
-
-    ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
-    ui->frameCommitBar->setVisible(true);
-    ui->editFileSearch->clear();
-    ui->checkChangedOnly->setChecked(false);
-    ui->editCommitMessage->clear();
-
-    refreshFileList();
-    refreshCommitPanelState();
-    showHistoryView();
-    refreshStatusBar(QStringLiteral("原型仓库已载入"));
+    // 无变更的已跟踪文件
+    if (status.xStatus.isSpace() && status.yStatus.isSpace()) {
+        return QStringLiteral("无变更");
+    }
+    // 用 X/Y 的字符表达：X 表示暂存区变更，Y 表示工作树变更。
+    QString xStr = status.xStatus.isSpace() ? QStringLiteral(" ") : QString(status.xStatus);
+    QString yStr = status.yStatus.isSpace() ? QStringLiteral(" ") : QString(status.yStatus);
+    return QStringLiteral("%1%2").arg(xStr, yStr);
 }
 
-void MainWindow::showHistoryView()
+QString MainWindow::summarizeAggregatedStatus(const QVector<GitService::FileStatus> &statuses) const
 {
-    ui->stackedRightPanel->setCurrentWidget(ui->pageHistoryView);
+    int modified = 0;
+    int untracked = 0;
+    int added = 0;
+    int deleted = 0;
+    int renamed = 0;
+    int conflict = 0;
+    int unmodified = 0;
+
+    for (const GitService::FileStatus &s : statuses) {
+        const QChar x = s.xStatus.toUpper();
+        const QChar y = s.yStatus.toUpper();
+        // 无变更的已跟踪文件
+        if (s.xStatus.isSpace() && s.yStatus.isSpace()) {
+            ++unmodified;
+            continue;
+        }
+        if (x == QLatin1Char('?') && y == QLatin1Char('?')) {
+            ++untracked;
+            continue;
+        }
+        if (x == QLatin1Char('!') && y == QLatin1Char('!')) {
+            continue;
+        }
+        if (x == QLatin1Char('U') || y == QLatin1Char('U')
+            || (x == QLatin1Char('A') && y == QLatin1Char('A'))
+            || (x == QLatin1Char('D') && y == QLatin1Char('D'))) {
+            ++conflict;
+            continue;
+        }
+        if (x == QLatin1Char('R') || y == QLatin1Char('R')) {
+            ++renamed;
+            continue;
+        }
+        if (x == QLatin1Char('A') || y == QLatin1Char('A')) {
+            ++added;
+        }
+        if (x == QLatin1Char('D') || y == QLatin1Char('D')) {
+            ++deleted;
+        }
+        if (x == QLatin1Char('M') || y == QLatin1Char('M')) {
+            ++modified;
+        }
+    }
+
+    QStringList parts;
+    if (modified > 0) {
+        parts.append(QStringLiteral("修改 %1").arg(modified));
+    }
+    if (added > 0) {
+        parts.append(QStringLiteral("新增 %1").arg(added));
+    }
+    if (deleted > 0) {
+        parts.append(QStringLiteral("删除 %1").arg(deleted));
+    }
+    if (renamed > 0) {
+        parts.append(QStringLiteral("重命名 %1").arg(renamed));
+    }
+    if (untracked > 0) {
+        parts.append(QStringLiteral("未跟踪 %1").arg(untracked));
+    }
+    if (conflict > 0) {
+        parts.append(QStringLiteral("冲突 %1").arg(conflict));
+    }
+    if (parts.isEmpty()) {
+        return QStringLiteral("无变更");
+    }
+    return parts.join(QStringLiteral("，"));
 }
 
-void MainWindow::showFilePreview(const QString &fileName)
+void MainWindow::refreshFileTree()
 {
-    const int fileIndex = findFileIndexByName(fileName);
-    if (fileIndex < 0) {
+    if (ui->treeFiles == nullptr) {
         return;
     }
 
-    const FileEntry &entry = m_files.at(fileIndex);
-    ui->labelPreviewTitle->setText(QStringLiteral("文件内容 - %1").arg(entry.name));
-    ui->plainTextFileContent->setPlainText(entry.preview);
-    ui->stackedRightPanel->setCurrentWidget(ui->pageFilePreview);
-    refreshStatusBar(QStringLiteral("正在预览 %1").arg(entry.name));
-}
+    ui->treeFiles->blockSignals(true);
+    ui->treeFiles->clear();
+    ui->treeFiles->blockSignals(false);
 
-void MainWindow::refreshFileList()
-{
-    ui->listFiles->clear();
-
-    const QString keyword = ui->editFileSearch->text().trimmed();
-    const bool changedOnly = ui->checkChangedOnly->isChecked();
-
-    for (const FileEntry &entry : std::as_const(m_files)) {
-        if (!keyword.isEmpty() && !entry.name.contains(keyword, Qt::CaseInsensitive)) {
-            continue;
-        }
-
-        if (changedOnly && entry.state != FileState::Modified) {
-            continue;
-        }
-
-        auto *item = new QListWidgetItem(formatFileEntryText(entry));
-        item->setData(FileNameRole, entry.name);
-        ui->listFiles->addItem(item);
+    const QString repo = m_currentRepoPath;
+    if (repo.isEmpty()) {
+        auto *empty = new QTreeWidgetItem(QStringList{QStringLiteral("（尚未打开仓库）"), QString()});
+        empty->setFlags(empty->flags() & ~Qt::ItemIsSelectable);
+        empty->setData(PathColumn, FullPathRole, QString());
+        ui->treeFiles->addTopLevelItem(empty);
+        ui->labelUncommittedCount->setText(QStringLiteral("0 个文件未提交"));
+        return;
     }
 
-    ui->labelUncommittedCount->setText(QStringLiteral("%1 个文件未提交").arg(changedFileCount()));
+    const QString keyword = searchKeyword();
+    const bool changedOnly = isChangedOnlyFilter();
+
+    auto isIgnored = [](const GitService::FileStatus &s) {
+        return s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!');
+    };
+    auto isUnmodified = [](const GitService::FileStatus &s) {
+        return s.xStatus.isSpace() && s.yStatus.isSpace();
+    };
+
+    // 按文件类型分类（Qt Creator 风格）
+    QVector<GitService::FileStatus> headerFiles;
+    QVector<GitService::FileStatus> sourceFiles;
+    QVector<GitService::FileStatus> uiFiles;
+    QVector<GitService::FileStatus> otherFiles;
+    QVector<GitService::FileStatus> rootFiles;
+    int totalChanged = 0;
+
+    for (const GitService::FileStatus &status : m_cachedStatus) {
+        if (isIgnored(status)) {
+            continue;
+        }
+        if (!isUnmodified(status)) {
+            ++totalChanged;
+        }
+        // 搜索过滤
+        if (!keyword.isEmpty() && !status.path.contains(keyword, Qt::CaseInsensitive)) {
+            continue;
+        }
+        // 只看变更文件过滤
+        if (changedOnly && isUnmodified(status)) {
+            continue;
+        }
+        // 按扩展名分类
+        const QString lower = status.path.toLower();
+        if (lower.endsWith(QStringLiteral(".h")) || lower.endsWith(QStringLiteral(".hpp"))
+            || lower.endsWith(QStringLiteral(".hxx"))) {
+            headerFiles.append(status);
+        } else if (lower.endsWith(QStringLiteral(".cpp"))
+                   || lower.endsWith(QStringLiteral(".cc"))
+                   || lower.endsWith(QStringLiteral(".cxx"))
+                   || lower.endsWith(QStringLiteral(".c"))) {
+            sourceFiles.append(status);
+        } else if (lower.endsWith(QStringLiteral(".ui"))) {
+            uiFiles.append(status);
+        } else if (!status.path.contains(QLatin1Char('/'))) {
+            rootFiles.append(status);
+        } else {
+            otherFiles.append(status);
+        }
+    }
+
+    // 获取当前分支名，用于根节点标题
+    const QString branch = GitService::getCurrentBranch(repo);
+    const QString repoName = QFileInfo(repo).fileName();
+    const QString rootTitle = branch.isEmpty()
+                                  ? repoName
+                                  : QStringLiteral("%1 [%2]").arg(repoName, branch);
+
+    // 创建根节点（仓库名 + 分支）
+    auto *rootItem = new QTreeWidgetItem(QStringList{rootTitle, QString()});
+    rootItem->setData(PathColumn, FullPathRole, repo);
+    rootItem->setData(PathColumn, KindRole, QStringLiteral("root"));
+    rootItem->setExpanded(true);
+    ui->treeFiles->addTopLevelItem(rootItem);
+
+    // 辅助 lambda：创建分类节点并添加文件子项
+    auto createCategoryNode = [&](QTreeWidgetItem *parent,
+                                   const QString &title,
+                                   const QVector<GitService::FileStatus> &files) {
+        if (files.isEmpty()) {
+            return;
+        }
+        auto *catItem = new QTreeWidgetItem(parent, QStringList{title, QString()});
+        catItem->setData(PathColumn, KindRole, QStringLiteral("category"));
+        catItem->setExpanded(true);
+        for (const GitService::FileStatus &status : files) {
+            const QString fileName = QFileInfo(status.path).fileName();
+            auto *fileItem = new QTreeWidgetItem(catItem,
+                                                  QStringList{fileName, describeStatus(status)});
+            fileItem->setData(PathColumn, FullPathRole, status.path);
+            fileItem->setData(PathColumn, KindRole, QStringLiteral("file"));
+            // 状态颜色
+            if (status.xStatus == QLatin1Char('?') && status.yStatus == QLatin1Char('?')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkGreen));
+            } else if (status.xStatus == QLatin1Char('M') || status.yStatus == QLatin1Char('M')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkRed));
+            } else if (status.xStatus == QLatin1Char('A') || status.yStatus == QLatin1Char('A')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkCyan));
+            } else if (status.xStatus == QLatin1Char('D') || status.yStatus == QLatin1Char('D')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::gray));
+            }
+        }
+    };
+
+    // 根目录下的其他文件（如 .pro）
+    if (!rootFiles.isEmpty()) {
+        for (const GitService::FileStatus &status : rootFiles) {
+            const QString fileName = QFileInfo(status.path).fileName();
+            auto *fileItem = new QTreeWidgetItem(rootItem,
+                                                  QStringList{fileName, describeStatus(status)});
+            fileItem->setData(PathColumn, FullPathRole, status.path);
+            fileItem->setData(PathColumn, KindRole, QStringLiteral("file"));
+            if (status.xStatus == QLatin1Char('?') && status.yStatus == QLatin1Char('?')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkGreen));
+            } else if (status.xStatus == QLatin1Char('M') || status.yStatus == QLatin1Char('M')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkRed));
+            } else if (status.xStatus == QLatin1Char('A') || status.yStatus == QLatin1Char('A')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkCyan));
+            } else if (status.xStatus == QLatin1Char('D') || status.yStatus == QLatin1Char('D')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::gray));
+            }
+        }
+    }
+
+    // 按 Qt Creator 顺序：头文件 → 源文件 → 界面文件 → 其他
+    createCategoryNode(rootItem, QStringLiteral("头文件"), headerFiles);
+    createCategoryNode(rootItem, QStringLiteral("源文件"), sourceFiles);
+    createCategoryNode(rootItem, QStringLiteral("界面文件"), uiFiles);
+    if (!otherFiles.isEmpty()) {
+        createCategoryNode(rootItem, QStringLiteral("其他文件"), otherFiles);
+    }
+
+    // 如果所有分类都为空（空仓库或过滤后无结果）
+    bool hasAny = !rootFiles.isEmpty() || !headerFiles.isEmpty()
+                  || !sourceFiles.isEmpty() || !uiFiles.isEmpty() || !otherFiles.isEmpty();
+    if (!hasAny) {
+        auto *hint = new QTreeWidgetItem(rootItem,
+                                          QStringList{QStringLiteral("（当前没有文件）"), QString()});
+        hint->setFlags(hint->flags() & ~Qt::ItemIsSelectable);
+    }
+
+    ui->labelUncommittedCount->setText(QStringLiteral("%1 个文件未提交").arg(totalChanged));
 }
 
-void MainWindow::refreshCommitPanelState()
-{
-    const bool enabled = ui->stackedMain->currentWidget() == ui->pageWorkspace && selectedModifiedCount() > 0;
-    ui->editCommitMessage->setEnabled(enabled);
-    ui->buttonGenerateMessage->setEnabled(enabled);
-    ui->buttonCommit->setEnabled(enabled);
-}
 
 void MainWindow::refreshStatusBar(const QString &operationState)
 {
@@ -324,27 +429,90 @@ void MainWindow::refreshStatusBar(const QString &operationState)
         m_operationState = operationState;
     }
 
-    const bool hasRepo = !m_currentRepoPath.isEmpty() && ui->stackedMain->currentWidget() == ui->pageWorkspace;
-    m_branchLabel->setText(hasRepo ? QStringLiteral("当前分支: %1").arg(m_currentBranch)
-                                   : QStringLiteral("当前分支: -"));
-    m_repoLabel->setText(hasRepo ? QStringLiteral("仓库: %1").arg(m_currentRepoPath)
-                                 : QStringLiteral("仓库: 未打开仓库"));
-    m_statsLabel->setText(hasRepo ? QStringLiteral("↑%1 ↓0").arg(changedFileCount())
-                                  : QStringLiteral("↑0 ↓0"));
-    m_operationLabel->setText(QStringLiteral("状态: %1").arg(m_operationState));
+    m_repoLabel->setText(m_currentRepoPath.isEmpty()
+                             ? QStringLiteral("仓库：未打开仓库")
+                             : QStringLiteral("仓库：%1").arg(m_currentRepoPath));
+
+    int changed = 0;
+    int untracked = 0;
+    for (const GitService::FileStatus &s : m_cachedStatus) {
+        if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!')) {
+            continue;
+        }
+        // 无变更的已跟踪文件不参与统计
+        if (s.xStatus.isSpace() && s.yStatus.isSpace()) {
+            continue;
+        }
+        if (s.xStatus == QLatin1Char('?') && s.yStatus == QLatin1Char('?')) {
+            ++untracked;
+        } else {
+            ++changed;
+        }
+    }
+    m_statsLabel->setText(QStringLiteral("↑%1 ↓%2").arg(changed).arg(untracked));
+
+    m_operationLabel->setText(QStringLiteral("状态：%1").arg(m_operationState));
 }
 
 void MainWindow::openRepositoryPrototype()
 {
     const QString repoPath = QFileDialog::getExistingDirectory(this,
                                                                QStringLiteral("选择本地仓库目录"),
-                                                               QStringLiteral("D:/project/demo"));
+                                                               QString());
     if (repoPath.isEmpty()) {
         refreshStatusBar(QStringLiteral("已取消打开仓库"));
         return;
     }
 
-    switchToRepositoryState(repoPath, QStringLiteral("main"));
+    const QFileInfo gitDir(QStringLiteral("%1/.git").arg(repoPath));
+    if (!gitDir.exists()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("无法打开仓库"),
+                             QStringLiteral("%1 不是有效的 Git 仓库（未找到 .git）。").arg(repoPath));
+        refreshStatusBar(QStringLiteral("打开失败：%1 不是 Git 仓库").arg(repoPath));
+        return;
+    }
+
+    m_currentRepoPath = repoPath;
+    onRefreshFileStatus();
+    ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
+    ui->frameCommitBar->setVisible(true);
+    refreshStatusBar(QStringLiteral("已打开仓库"));
+}
+
+void MainWindow::initRepository()
+{
+    if (!GitService::isGitAvailable()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("未检测到 Git"),
+                             QStringLiteral("请先安装 Git，再执行初始化仓库。"));
+        refreshStatusBar(QStringLiteral("初始化失败：未检测到 Git"));
+        return;
+    }
+
+    const QString directory = QFileDialog::getExistingDirectory(this,
+                                                                QStringLiteral("选择目录作为 Git 仓库"),
+                                                                QString());
+    if (directory.isEmpty()) {
+        refreshStatusBar(QStringLiteral("已取消初始化仓库"));
+        return;
+    }
+
+    GitService service;
+    const GitService::Result result = service.initRepository(directory);
+    if (!result.success) {
+        QMessageBox::warning(this,
+                             QStringLiteral("初始化仓库失败"),
+                             result.toString());
+        refreshStatusBar(QStringLiteral("初始化仓库失败：%1").arg(directory));
+        return;
+    }
+
+    m_currentRepoPath = directory;
+    onRefreshFileStatus();
+    ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
+    ui->frameCommitBar->setVisible(true);
+    refreshStatusBar(QStringLiteral("已在 %1 初始化 Git 仓库").arg(directory));
 }
 
 void MainWindow::cloneRepositoryPrototype()
@@ -355,339 +523,174 @@ void MainWindow::cloneRepositoryPrototype()
         return;
     }
 
-    const QString repoPath = dialog.localPath().isEmpty()
-                                 ? QStringLiteral("D:/project/demo")
-                                 : dialog.localPath();
-    switchToRepositoryState(repoPath, QStringLiteral("main"));
-}
-
-void MainWindow::openBranchDialog()
-{
-    if (ui->stackedMain->currentWidget() != ui->pageWorkspace) {
-        QMessageBox::information(this,
-                                 QStringLiteral("尚未打开仓库"),
-                                 QStringLiteral("请先打开或克隆一个仓库，再切换分支。"));
+    const QString repoPath = dialog.localPath().trimmed();
+    if (repoPath.isEmpty()) {
+        refreshStatusBar(QStringLiteral("克隆成功，但本地目录为空，未进入仓库"));
         return;
     }
 
-    BranchDialog dialog(m_currentBranch, this);
-    if (dialog.exec() != QDialog::Accepted) {
-        refreshStatusBar(QStringLiteral("已取消切换分支"));
+    m_currentRepoPath = repoPath;
+    onRefreshFileStatus();
+    ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
+    ui->frameCommitBar->setVisible(true);
+    refreshStatusBar(QStringLiteral("克隆完成：%1").arg(repoPath));
+}
+
+void MainWindow::onRefreshFileStatus()
+{
+    m_cachedStatus.clear();
+    if (m_currentRepoPath.isEmpty()) {
+        refreshFileTree();
+        refreshStatusBar(QStringLiteral("未打开仓库"));
         return;
     }
 
-    m_currentBranch = dialog.selectedBranch();
-    m_hasUpstreamBinding = false;
-    m_boundRemoteBranch.clear();
-    refreshStatusBar(QStringLiteral("已切换到分支 %1（原型模拟）").arg(m_currentBranch));
-}
-
-void MainWindow::openAiSettingsDialog()
-{
-    AiSettingsDialog dialog(this);
-    if (dialog.exec() == QDialog::Accepted) {
-        refreshStatusBar(QStringLiteral("AI 设置已保存（原型）"));
-    }
-}
-
-void MainWindow::openPreferencesDialog()
-{
-    PreferencesDialog dialog(this);
-    if (dialog.exec() == QDialog::Accepted) {
-        refreshStatusBar(QStringLiteral("偏好设置已应用（原型）"));
-    }
-}
-
-void MainWindow::openHelpDialog()
-{
-    HelpDialog dialog(this);
-    dialog.exec();
-    refreshStatusBar(QStringLiteral("已查看使用文档"));
-}
-
-void MainWindow::refreshWorkspaceStatusPrototype()
-{
-    if (ui->stackedMain->currentWidget() != ui->pageWorkspace) {
-        QMessageBox::information(this,
-                                 QStringLiteral("尚未打开仓库"),
-                                 QStringLiteral("请先打开或克隆一个仓库，再刷新文件状态。"));
+    if (!GitService::isGitAvailable()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("未检测到 Git"),
+                             QStringLiteral("检测不到本机的 Git 命令，请先安装 Git。"));
+        refreshStatusBar(QStringLiteral("刷新失败：未检测到 Git"));
+        refreshFileTree();
         return;
     }
 
-    m_files = {
-        {QStringLiteral("mainwindow.cpp"), FileState::Modified, true, false,
-         QStringLiteral("#include \"mainwindow.h\"\n\nvoid MainWindow::refreshWorkspaceStatusPrototype()\n{\n    // refresh prototype state\n}\n")},
-        {QStringLiteral("gitservice.cpp"), FileState::Modified, true, false,
-         QStringLiteral("void GitService::refreshStatus()\n{\n    // todo: rescan working tree\n}\n")},
-        {QStringLiteral("branch_dialog.cpp"), FileState::Modified, true, false,
-         QStringLiteral("#include \"branch_dialog.h\"\n\nvoid syncRemoteBranches()\n{\n    // prototype refresh result\n}\n")},
-        {QStringLiteral("README.md"), FileState::Untracked, false, false,
-         QStringLiteral("# Git 智能客户端\n\nrefresh 后仍然保持未跟踪状态。\n")},
-        {QStringLiteral("config.h"), FileState::Clean, false, false,
-         QStringLiteral("#pragma once\n\n#define APP_NAME \"GitClient\"\n")}
-    };
+    // 先把工作区所有变更（新增/修改/删除）纳入暂存区，再读取最新状态。
+    // 这样文件状态中能准确反映当前仓库中所有\u201c已暂存\u201d或\u201c未跟踪\u201d的文件。
+    const GitService::Result addResult = GitService::addAll(m_currentRepoPath);
+    if (!addResult.success) {
+        refreshStatusBar(QStringLiteral("git add . 失败：%1").arg(addResult.standardError));
+    }
 
-    refreshFileList();
-    refreshCommitPanelState();
-    showHistoryView();
+    QString errorHint;
+    // 读取有变更的文件状态（git status --porcelain）
+    const GitService::Result result = GitService::readFileStatus(m_currentRepoPath,
+                                                                  &m_cachedStatus,
+                                                                  &errorHint);
+    if (!result.success) {
+        QString message = errorHint.isEmpty() ? result.toString() : errorHint;
+        refreshStatusBar(QStringLiteral("刷新失败：%1").arg(message));
+        refreshFileTree();
+        return;
+    }
 
-    int modifiedCount = 0;
-    for (const FileEntry &entry : std::as_const(m_files)) {
-        if (entry.state == FileState::Modified) {
-            ++modifiedCount;
+    // 读取所有已跟踪文件（git ls-files），合并无变更的已跟踪文件
+    QVector<GitService::FileStatus> trackedFiles;
+    const GitService::Result trackedResult = GitService::listTrackedFiles(m_currentRepoPath,
+                                                                            &trackedFiles);
+    if (trackedResult.success) {
+        // 用 QSet 快速查找已存在于 m_cachedStatus 中的路径
+        QSet<QString> existingPaths;
+        existingPaths.reserve(m_cachedStatus.size());
+        for (const GitService::FileStatus &s : m_cachedStatus) {
+            existingPaths.insert(s.path);
+        }
+        // 将无变更的已跟踪文件追加到 m_cachedStatus
+        m_cachedStatus.reserve(m_cachedStatus.size() + trackedFiles.size());
+        for (const GitService::FileStatus &tf : trackedFiles) {
+            if (!existingPaths.contains(tf.path)) {
+                m_cachedStatus.append(tf);
+            }
         }
     }
 
-    refreshStatusBar(QStringLiteral("已刷新文件状态，检测到 %1 个已修改文件").arg(modifiedCount));
+    refreshStatusBar(QStringLiteral("已刷新文件状态：%1").arg(summarizeAggregatedStatus(m_cachedStatus)));
+
+    refreshFileTree();
 }
 
-void MainWindow::openRemoteMenu()
+void MainWindow::onCommit()
 {
-    if (ui->stackedMain->currentWidget() != ui->pageWorkspace) {
-        QMessageBox::information(this,
-                                 QStringLiteral("尚未打开仓库"),
-                                 QStringLiteral("请先打开或克隆一个仓库，再管理远端仓库。"));
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("无法提交"),
+                             QStringLiteral("当前未打开仓库，无法执行提交。"));
+        refreshStatusBar(QStringLiteral("提交失败：未打开仓库"));
+        return;
+    }
+
+    const QString message = ui->editCommitMessage->text().trimmed();
+    if (message.isEmpty()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("提交信息为空"),
+                             QStringLiteral("请填写提交说明后再提交。"));
+        refreshStatusBar(QStringLiteral("提交失败：提交信息为空"));
+        return;
+    }
+
+    const GitService::Result result = GitService::commit(m_currentRepoPath, message);
+    if (!result.success) {
+        QMessageBox::warning(this,
+                             QStringLiteral("提交失败"),
+                             QStringLiteral("git commit 执行失败：\n%1").arg(result.standardError));
+        refreshStatusBar(QStringLiteral("提交失败：%1").arg(result.standardError));
+        return;
+    }
+
+    ui->editCommitMessage->clear();
+    onRefreshFileStatus();
+    QMessageBox::information(this,
+                             QStringLiteral("提交成功"),
+                             QStringLiteral("已成功提交：\n%1").arg(message));
+    refreshStatusBar(QStringLiteral("提交成功：%1").arg(message));
+}
+
+void MainWindow::onApplicationFocusChanged(QWindow *focusWindow)
+{
+    // 不使用任何轮询：只有当应用焦点再次回到本窗口时才触发一次刷新。
+    if (focusWindow == nullptr) {
+        return;
+    }
+    // 只在焦点属于本主窗口时才刷新：避免弹窗/其他子窗口来回切换时反复刷新。
+    if (focusWindow != windowHandle()) {
+        return;
+    }
+    if (m_currentRepoPath.isEmpty()) {
+        return;
+    }
+    if (m_debounceTimer != nullptr) {
+        // 防抖：在小时间窗内的多次焦点变化只触发一次刷新。
+        m_debounceTimer->start();
+    } else {
+        onRefreshFileStatus();
+    }
+}
+
+void MainWindow::onTreeItemClicked(QTreeWidgetItem *item)
+{
+    if (item == nullptr) {
+        return;
+    }
+    const QString kind = item->data(PathColumn, KindRole).toString();
+    const QString path = item->data(PathColumn, FullPathRole).toString();
+    if (kind == QStringLiteral("file")) {
+        refreshStatusBar(QStringLiteral("选中文件：%1  (%2)").arg(path, item->text(StatusColumn)));
+    } else if (kind == QStringLiteral("dir")) {
+        refreshStatusBar(QStringLiteral("展开/折叠目录：%1").arg(path));
+    }
+}
+
+void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
+{
+    if (ui->treeFiles == nullptr) {
+        return;
+    }
+    QTreeWidgetItem *item = ui->treeFiles->itemAt(pos);
+    if (item == nullptr) {
+        return;
+    }
+
+    const QString kind = item->data(PathColumn, KindRole).toString();
+    if (kind != QStringLiteral("file")) {
         return;
     }
 
     QMenu menu(this);
-    QAction *addRemoteAction = menu.addAction(QStringLiteral("添加远端仓库"));
-    QAction *bindRemoteBranchAction = menu.addAction(QStringLiteral("绑定远端分支"));
-    QAction *removeRemoteAction = menu.addAction(QStringLiteral("删除远端关联"));
-
-    QWidget *remoteButton = ui->toolBarMain->widgetForAction(m_remoteAction);
-    const QPoint menuPos = remoteButton
-                               ? remoteButton->mapToGlobal(QPoint(0, remoteButton->height()))
-                               : QCursor::pos();
-    QAction *selectedAction = menu.exec(menuPos);
-
-    if (selectedAction == addRemoteAction) {
-        addRemotePrototype();
-    } else if (selectedAction == bindRemoteBranchAction) {
-        bindRemoteBranchPrototype();
-    } else if (selectedAction == removeRemoteAction) {
-        removeRemotePrototype();
-    }
-}
-
-void MainWindow::addRemotePrototype()
-{
-    bool nameConfirmed = false;
-    const QString remoteName = QInputDialog::getText(this,
-                                                     QStringLiteral("添加远端仓库"),
-                                                     QStringLiteral("请输入远端名称："),
-                                                     QLineEdit::Normal,
-                                                     QStringLiteral("origin"),
-                                                     &nameConfirmed)
-                                   .trimmed();
-    if (!nameConfirmed || remoteName.isEmpty()) {
-        refreshStatusBar(QStringLiteral("已取消添加远端仓库"));
-        return;
-    }
-
-    if (m_remoteNames.contains(remoteName, Qt::CaseInsensitive)) {
+    QAction *actionInfo = menu.addAction(QStringLiteral("查看文件状态"));
+    const QPoint globalPos = ui->treeFiles->viewport()->mapToGlobal(pos);
+    if (menu.exec(globalPos) == actionInfo) {
+        const QString path = item->data(PathColumn, FullPathRole).toString();
         QMessageBox::information(this,
-                                 QStringLiteral("远端已存在"),
-                                 QStringLiteral("远端 %1 已存在，请使用其他名称。").arg(remoteName));
-        refreshStatusBar(QStringLiteral("添加失败：远端 %1 已存在").arg(remoteName));
-        return;
+                                 QStringLiteral("文件状态"),
+                                 QStringLiteral("%1\n状态：%2").arg(path, item->text(StatusColumn)));
     }
-
-    bool urlConfirmed = false;
-    const QString remoteUrl = QInputDialog::getText(this,
-                                                    QStringLiteral("添加远端仓库"),
-                                                    QStringLiteral("请输入远端地址："),
-                                                    QLineEdit::Normal,
-                                                    QStringLiteral("https://example.com/team/repo.git"),
-                                                    &urlConfirmed)
-                                  .trimmed();
-    if (!urlConfirmed || remoteUrl.isEmpty()) {
-        refreshStatusBar(QStringLiteral("已取消添加远端仓库"));
-        return;
-    }
-
-    m_remoteNames << remoteName;
-    m_remoteBranches << QStringLiteral("%1/main").arg(remoteName);
-    m_remoteBranches << QStringLiteral("%1/dev").arg(remoteName);
-
-    refreshStatusBar(QStringLiteral("已添加远端 %1 -> %2（原型模拟）").arg(remoteName, remoteUrl));
-}
-
-void MainWindow::removeRemotePrototype()
-{
-    if (m_remoteNames.isEmpty()) {
-        QMessageBox::information(this,
-                                 QStringLiteral("无远端可删"),
-                                 QStringLiteral("当前仓库还没有可删除的远端关联。"));
-        refreshStatusBar(QStringLiteral("删除失败：当前没有远端关联"));
-        return;
-    }
-
-    bool confirmed = false;
-    const QString remoteName = QInputDialog::getItem(this,
-                                                     QStringLiteral("删除远端关联"),
-                                                     QStringLiteral("请选择要删除的远端："),
-                                                     m_remoteNames,
-                                                     0,
-                                                     false,
-                                                     &confirmed);
-    if (!confirmed || remoteName.trimmed().isEmpty()) {
-        refreshStatusBar(QStringLiteral("已取消删除远端关联"));
-        return;
-    }
-
-    m_remoteNames.removeAll(remoteName);
-    for (int index = m_remoteBranches.size() - 1; index >= 0; --index) {
-        if (m_remoteBranches.at(index).startsWith(remoteName + QStringLiteral("/"))) {
-            m_remoteBranches.removeAt(index);
-        }
-    }
-
-    if (m_boundRemoteBranch.startsWith(remoteName + QStringLiteral("/"))) {
-        m_boundRemoteBranch.clear();
-        m_hasUpstreamBinding = false;
-    }
-
-    refreshStatusBar(QStringLiteral("已删除远端 %1（原型模拟）").arg(remoteName));
-}
-
-bool MainWindow::bindRemoteBranchPrototype()
-{
-    if (m_remoteNames.isEmpty()) {
-        QMessageBox::information(this,
-                                 QStringLiteral("缺少远端仓库"),
-                                 QStringLiteral("当前仓库还没有远端仓库，请先添加远端仓库。"));
-        refreshStatusBar(QStringLiteral("绑定失败：当前没有远端仓库"));
-        return false;
-    }
-
-    bool remoteConfirmed = false;
-    const QString remoteName = QInputDialog::getItem(this,
-                                                     QStringLiteral("绑定远端分支"),
-                                                     QStringLiteral("请选择远端仓库："),
-                                                     m_remoteNames,
-                                                     0,
-                                                     false,
-                                                     &remoteConfirmed);
-    if (!remoteConfirmed || remoteName.trimmed().isEmpty()) {
-        refreshStatusBar(QStringLiteral("已取消绑定远端分支"));
-        return false;
-    }
-
-    QStringList branchChoices;
-    for (const QString &remoteBranch : std::as_const(m_remoteBranches)) {
-        const QString prefix = remoteName + QStringLiteral("/");
-        if (remoteBranch.startsWith(prefix)) {
-            branchChoices << remoteBranch.mid(prefix.size());
-        }
-    }
-
-    if (branchChoices.isEmpty()) {
-        QMessageBox::information(this,
-                                 QStringLiteral("缺少远端分支"),
-                                 QStringLiteral("远端 %1 当前没有可绑定的分支。").arg(remoteName));
-        refreshStatusBar(QStringLiteral("绑定失败：远端 %1 没有可用分支").arg(remoteName));
-        return false;
-    }
-
-    bool branchConfirmed = false;
-    const QString branchName = QInputDialog::getItem(this,
-                                                     QStringLiteral("绑定远端分支"),
-                                                     QStringLiteral("请选择 %1 的远端分支：").arg(remoteName),
-                                                     branchChoices,
-                                                     0,
-                                                     false,
-                                                     &branchConfirmed);
-    if (!branchConfirmed || branchName.trimmed().isEmpty()) {
-        refreshStatusBar(QStringLiteral("已取消绑定远端分支"));
-        return false;
-    }
-
-    m_boundRemoteBranch = QStringLiteral("%1/%2").arg(remoteName, branchName);
-    m_hasUpstreamBinding = true;
-    refreshStatusBar(QStringLiteral("已将本地分支 %1 绑定到 %2（原型模拟）").arg(m_currentBranch, m_boundRemoteBranch));
-    return true;
-}
-
-bool MainWindow::ensureRemoteBranchBinding()
-{
-    if (m_hasUpstreamBinding) {
-        return true;
-    }
-
-    if (!bindRemoteBranchPrototype()) {
-        refreshStatusBar(QStringLiteral("提交已取消：当前分支未绑定远端分支"));
-        return false;
-    }
-
-    return true;
-}
-
-void MainWindow::toggleFileSelection(QListWidgetItem *item)
-{
-    const QString fileName = item->data(FileNameRole).toString();
-    const int fileIndex = findFileIndexByName(fileName);
-    if (fileIndex < 0) {
-        return;
-    }
-
-    FileEntry &entry = m_files[fileIndex];
-    if (!entry.selectable) {
-        refreshStatusBar(QStringLiteral("%1 当前没有可提交的修改").arg(entry.name));
-        return;
-    }
-
-    entry.selected = !entry.selected;
-    refreshFileList();
-    refreshCommitPanelState();
-    refreshStatusBar(QStringLiteral("%1 已%2").arg(entry.name, entry.selected ? QStringLiteral("选中") : QStringLiteral("取消选中")));
-}
-
-QString MainWindow::formatFileEntryText(const FileEntry &entry) const
-{
-    switch (entry.state) {
-    case FileState::Modified:
-        return QStringLiteral("%1 %2  已修改")
-            .arg(entry.selected ? QStringLiteral("[x]") : QStringLiteral("[ ]"), entry.name);
-    case FileState::Untracked:
-        return QStringLiteral("    %1  未跟踪").arg(entry.name);
-    case FileState::Clean:
-    default:
-        return QStringLiteral("    %1  无变更").arg(entry.name);
-    }
-}
-
-int MainWindow::findFileIndexByName(const QString &fileName) const
-{
-    for (int index = 0; index < m_files.size(); ++index) {
-        if (m_files.at(index).name == fileName) {
-            return index;
-        }
-    }
-
-    return -1;
-}
-
-int MainWindow::selectedModifiedCount() const
-{
-    int count = 0;
-    for (const FileEntry &entry : m_files) {
-        if (entry.selectable && entry.selected && entry.state == FileState::Modified) {
-            ++count;
-        }
-    }
-
-    return count;
-}
-
-int MainWindow::changedFileCount() const
-{
-    int count = 0;
-    for (const FileEntry &entry : m_files) {
-        if (entry.state == FileState::Modified || entry.state == FileState::Untracked) {
-            ++count;
-        }
-    }
-
-    return count;
 }
