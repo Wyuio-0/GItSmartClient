@@ -476,10 +476,11 @@ QToolButton {
     <enum>TopToolBarArea</enum>
    </attribute>
    <addaction name="actionSwitchBranch"/>
-   <addaction name="actionPush"/>
-   <addaction name="actionFetch"/>
-   <addaction name="actionPull"/>
-  </widget>
+  <addaction name="actionMerge"/>
+  <addaction name="actionPush"/>
+  <addaction name="actionFetch"/>
+  <addaction name="actionPull"/>
+ </widget>
   <widget class="QStatusBar" name="statusbar"/>
   <action name="actionOpenRepository">
    <property name="text">
@@ -539,6 +540,11 @@ QToolButton {
   <action name="actionPull">
    <property name="text">
     <string>Pull</string>
+   </property>
+  </action>
+  <action name="actionMerge">
+   <property name="text">
+    <string>Merge</string>
    </property>
   </action>
  </widget>

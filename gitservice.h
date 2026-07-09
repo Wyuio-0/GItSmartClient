@@ -106,6 +106,16 @@ public:
     // 不传 remote 时对所有远端执行 fetch --all。
     static Result fetchRemote(const QString &repoPath, const QString &remote = QString());
 
+    // 合并指定分支到当前分支（git merge <branch>）。
+    // branchName 可以是本地分支名或远程分支名（如 origin/main）。
+    static Result mergeBranch(const QString &repoPath, const QString &branchName);
+
+    // 中止当前合并（git merge --abort）。
+    static Result abortMerge(const QString &repoPath);
+
+    // 检查是否存在未完成的合并（MERGE_HEAD 是否存在）。
+    static bool isMergeInProgress(const QString &repoPath);
+
     // 读取工作树全部文件状态（git status --porcelain=v1 --untracked-files=normal --ignored=no）。
     // 成功时 result.success == true，files 包含所有有状态的文件条目。
     // 若 directory 不是有效仓库，返回失败。

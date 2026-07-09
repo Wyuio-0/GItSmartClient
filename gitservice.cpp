@@ -623,3 +623,51 @@ GitService::Result GitService::fetchRemote(const QString &repoPath, const QStrin
     }
     return runGitCommand(repoPath, args);
 }
+
+GitService::Result GitService::mergeBranch(const QString &repoPath, const QString &branchName)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    if (branchName.trimmed().isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("分支名不能为空。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("merge"),
+                                     QStringLiteral("--no-edit"),
+                                     branchName.trimmed()});
+}
+
+GitService::Result GitService::abortMerge(const QString &repoPath)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("merge"),
+                                     QStringLiteral("--abort")});
+}
+
+bool GitService::isMergeInProgress(const QString &repoPath)
+{
+    if (repoPath.isEmpty()) {
+        return false;
+    }
+    const Result result = runGitCommand(
+        repoPath,
+        QStringList{QStringLiteral("rev-parse"),
+                    QStringLiteral("--verify"),
+                    QStringLiteral("-q"),
+                    QStringLiteral("MERGE_HEAD")},
+        3000);
+    return result.success;
+}

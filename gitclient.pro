@@ -16,6 +16,7 @@ SOURCES += \
     help_dialog.cpp \
     main.cpp \
     mainwindow.cpp \
+    merge_dialog.cpp \
     preferences_dialog.cpp \
     remote_dialog.cpp
 
@@ -26,6 +27,7 @@ HEADERS += \
     gitservice.h \
     help_dialog.h \
     mainwindow.h \
+    merge_dialog.h \
     preferences_dialog.h \
     remote_dialog.h
 
@@ -35,6 +37,7 @@ FORMS += \
     clone_dialog.ui \
     help_dialog.ui \
     mainwindow.ui \
+    merge_dialog.ui \
     preferences_dialog.ui \
     remote_dialog.ui
 

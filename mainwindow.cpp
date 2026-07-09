@@ -5,6 +5,7 @@
 #include "clone_dialog.h"
 #include "gitservice.h"
 #include "help_dialog.h"
+#include "merge_dialog.h"
 #include "preferences_dialog.h"
 #include "remote_dialog.h"
 
@@ -252,6 +253,93 @@ void MainWindow::setupConnections()
             refreshFileTree();
             refreshStatusBar(QStringLiteral("已切换到分支"));
         }
+    });
+    connect(ui->actionMerge, &QAction::triggered, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this,
+                                     QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            refreshStatusBar(QStringLiteral("合并：未打开仓库"));
+            return;
+        }
+
+        if (GitService::isMergeInProgress(m_currentRepoPath)) {
+            const QMessageBox::StandardButton reply = QMessageBox::question(
+                this,
+                QStringLiteral("存在未完成的合并"),
+                QStringLiteral("检测到当前存在未完成的合并操作。\n"
+                               "是否中止当前合并后再继续？"),
+                QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::No);
+            if (reply == QMessageBox::Yes) {
+                const GitService::Result abortResult = GitService::abortMerge(m_currentRepoPath);
+                if (!abortResult.success) {
+                    QMessageBox::warning(this,
+                                         QStringLiteral("中止合并失败"),
+                                         QStringLiteral("git merge --abort 执行失败：\n%1")
+                                             .arg(abortResult.standardError));
+                    refreshStatusBar(QStringLiteral("中止合并失败"));
+                    return;
+                }
+                QMessageBox::information(this,
+                                         QStringLiteral("已中止"),
+                                         QStringLiteral("已中止当前合并。"));
+                onRefreshFileStatus();
+            }
+            return;
+        }
+
+        MergeDialog dialog(m_currentRepoPath, this);
+        if (dialog.exec() != QDialog::Accepted) {
+            refreshStatusBar(QStringLiteral("已取消合并"));
+            return;
+        }
+
+        const QString branch = dialog.selectedBranch();
+        if (branch.isEmpty()) {
+            return;
+        }
+
+        const QString currentBranch = GitService::getCurrentBranch(m_currentRepoPath);
+        if (!currentBranch.isEmpty() && branch == currentBranch) {
+            QMessageBox::information(this,
+                                     QStringLiteral("无需合并"),
+                                     QStringLiteral("选中的分支就是当前分支，无需合并。"));
+            return;
+        }
+
+        const GitService::Result result = GitService::mergeBranch(m_currentRepoPath, branch);
+        if (!result.success) {
+            QString errorMsg = result.standardError.trimmed();
+            if (errorMsg.isEmpty()) {
+                errorMsg = result.standardOutput.trimmed();
+            }
+
+            if (errorMsg.contains(QStringLiteral("CONFLICT"), Qt::CaseInsensitive)
+                || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
+                QMessageBox::warning(this,
+                                     QStringLiteral("合并产生冲突"),
+                                     QStringLiteral("合并「%1」时产生了冲突，请手动解决冲突后再提交。\n\n"
+                                                    "冲突详情：\n%2")
+                                         .arg(branch, errorMsg));
+                refreshStatusBar(QStringLiteral("合并冲突：%1").arg(branch));
+                onRefreshFileStatus();
+                return;
+            }
+
+            QMessageBox::warning(this,
+                                 QStringLiteral("合并失败"),
+                                 QStringLiteral("git merge 执行失败：\n%1").arg(errorMsg));
+            refreshStatusBar(QStringLiteral("合并失败：%1").arg(branch));
+            return;
+        }
+
+        QMessageBox::information(this,
+                                 QStringLiteral("合并成功"),
+                                 QStringLiteral("已成功将分支「%1」合并到当前分支。")
+                                     .arg(branch));
+        refreshStatusBar(QStringLiteral("已合并：%1").arg(branch));
+        onRefreshFileStatus();
     });
     connect(ui->actionPull, &QAction::triggered, this, [this]() {
         refreshStatusBar(QStringLiteral("Pull 功能暂未接入"));
