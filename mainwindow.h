@@ -3,8 +3,10 @@
 
 #include <QMainWindow>
 
+class QAction;
 class QLabel;
 class QListWidgetItem;
+class QPushButton;
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -52,6 +54,11 @@ private:
     void openAiSettingsDialog();
     void openPreferencesDialog();
     void openHelpDialog();
+    void openRemoteMenu();
+    void refreshWorkspaceStatusPrototype();
+    void addRemotePrototype();
+    void removeRemotePrototype();
+    bool bindRemoteBranchPrototype();
     bool ensureRemoteBranchBinding();
     void toggleFileSelection(QListWidgetItem *item);
     QString formatFileEntryText(const FileEntry &entry) const;
@@ -65,8 +72,11 @@ private:
     QString m_currentRepoPath;
     QString m_operationState;
     QString m_boundRemoteBranch;
+    QStringList m_remoteNames;
     QStringList m_remoteBranches;
     bool m_hasUpstreamBinding;
+    QAction *m_remoteAction;
+    QPushButton *m_refreshButton;
     QLabel *m_branchLabel;
     QLabel *m_repoLabel;
     QLabel *m_statsLabel;

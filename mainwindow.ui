@@ -491,7 +491,7 @@ QToolButton {
   </action>
   <action name="actionSwitchBranch">
    <property name="text">
-    <string>切换分支</string>
+    <string>Branch</string>
    </property>
   </action>
   <action name="actionPush">

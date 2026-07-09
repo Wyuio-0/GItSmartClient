@@ -7,12 +7,16 @@
 #include "preferences_dialog.h"
 #include "ui_mainwindow.h"
 
+#include <QAction>
+#include <QCursor>
 #include <QFileDialog>
+#include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QListWidgetItem>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QTreeWidgetItem>
 
 namespace {
@@ -22,6 +26,8 @@ constexpr int FileNameRole = Qt::UserRole;
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
+    , m_remoteAction(nullptr)
+    , m_refreshButton(nullptr)
     , m_branchLabel(nullptr)
     , m_repoLabel(nullptr)
     , m_statsLabel(nullptr)
@@ -29,6 +35,22 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
     resize(1280, 820);
+
+    m_remoteAction = new QAction(QStringLiteral("Remote"), this);
+    ui->toolBarMain->insertAction(ui->actionPush, m_remoteAction);
+    ui->actionSwitchBranch->setText(QStringLiteral("Branch"));
+
+    m_refreshButton = new QPushButton(QStringLiteral("Refresh"), this);
+    auto *filesFooter = new QWidget(this);
+    auto *filesFooterLayout = new QHBoxLayout(filesFooter);
+    filesFooterLayout->setContentsMargins(0, 0, 0, 0);
+    filesFooterLayout->setSpacing(8);
+    ui->verticalLayoutFiles->removeWidget(ui->labelUncommittedCount);
+    ui->labelUncommittedCount->setParent(filesFooter);
+    filesFooterLayout->addWidget(ui->labelUncommittedCount);
+    filesFooterLayout->addStretch();
+    filesFooterLayout->addWidget(m_refreshButton);
+    ui->verticalLayoutFiles->addWidget(filesFooter);
 
     setupPrototypeData();
     setupStatusBar();
@@ -54,6 +76,9 @@ void MainWindow::setupPrototypeData()
     m_currentRepoPath = QString();
     m_operationState = QStringLiteral("未打开仓库");
     m_boundRemoteBranch.clear();
+    m_remoteNames = {
+        QStringLiteral("origin")
+    };
     m_remoteBranches = {
         QStringLiteral("origin/main"),
         QStringLiteral("origin/feature/prototype"),
@@ -63,7 +88,7 @@ void MainWindow::setupPrototypeData()
     m_hasUpstreamBinding = false;
 
     m_files = {
-        {QStringLiteral("mainwindow.cpp"), FileState::Modified, true, true,
+        {QStringLiteral("mainwindow.cpp"), FileState::Modified, true, false,
          QStringLiteral("#include \"mainwindow.h\"\n\nvoid MainWindow::setupPrototypeData()\n{\n    // prototype state\n}\n")},
         {QStringLiteral("gitservice.cpp"), FileState::Modified, true, false,
          QStringLiteral("void GitService::refreshStatus()\n{\n    // todo: integrate real git logic\n}\n")},
@@ -88,6 +113,7 @@ void MainWindow::setupConnections()
     connect(ui->actionFetch, &QAction::triggered, this, [this]() {
         refreshStatusBar(QStringLiteral("Fetch 功能暂未接入，当前为原型模式"));
     });
+    connect(m_remoteAction, &QAction::triggered, this, &MainWindow::openRemoteMenu);
     connect(ui->actionPull, &QAction::triggered, this, [this]() {
         refreshStatusBar(QStringLiteral("Pull 功能暂未接入，当前为原型模式"));
     });
@@ -103,6 +129,7 @@ void MainWindow::setupConnections()
     connect(ui->buttonOpenRepoWelcome, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);
     connect(ui->buttonCloneRepoWelcome, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
     connect(ui->buttonClosePreview, &QPushButton::clicked, this, &MainWindow::showHistoryView);
+    connect(m_refreshButton, &QPushButton::clicked, this, &MainWindow::refreshWorkspaceStatusPrototype);
     connect(ui->editFileSearch, &QLineEdit::textChanged, this, [this]() { refreshFileList(); });
     connect(ui->checkChangedOnly, &QCheckBox::toggled, this, [this]() { refreshFileList(); });
     connect(ui->listFiles, &QListWidget::itemClicked, this, &MainWindow::toggleFileSelection);
@@ -154,7 +181,7 @@ void MainWindow::setupConnections()
         }
 
         for (FileEntry &entry : m_files) {
-            const bool shouldMarkClean = (entry.selectable && entry.selected) || entry.state == FileState::Untracked;
+            const bool shouldMarkClean = entry.state == FileState::Modified && entry.selected;
             if (shouldMarkClean) {
                 entry.state = FileState::Clean;
                 entry.selected = false;
@@ -378,30 +405,221 @@ void MainWindow::openHelpDialog()
     refreshStatusBar(QStringLiteral("已查看使用文档"));
 }
 
+void MainWindow::refreshWorkspaceStatusPrototype()
+{
+    if (ui->stackedMain->currentWidget() != ui->pageWorkspace) {
+        QMessageBox::information(this,
+                                 QStringLiteral("尚未打开仓库"),
+                                 QStringLiteral("请先打开或克隆一个仓库，再刷新文件状态。"));
+        return;
+    }
+
+    m_files = {
+        {QStringLiteral("mainwindow.cpp"), FileState::Modified, true, false,
+         QStringLiteral("#include \"mainwindow.h\"\n\nvoid MainWindow::refreshWorkspaceStatusPrototype()\n{\n    // refresh prototype state\n}\n")},
+        {QStringLiteral("gitservice.cpp"), FileState::Modified, true, false,
+         QStringLiteral("void GitService::refreshStatus()\n{\n    // todo: rescan working tree\n}\n")},
+        {QStringLiteral("branch_dialog.cpp"), FileState::Modified, true, false,
+         QStringLiteral("#include \"branch_dialog.h\"\n\nvoid syncRemoteBranches()\n{\n    // prototype refresh result\n}\n")},
+        {QStringLiteral("README.md"), FileState::Untracked, false, false,
+         QStringLiteral("# Git 智能客户端\n\nrefresh 后仍然保持未跟踪状态。\n")},
+        {QStringLiteral("config.h"), FileState::Clean, false, false,
+         QStringLiteral("#pragma once\n\n#define APP_NAME \"GitClient\"\n")}
+    };
+
+    refreshFileList();
+    refreshCommitPanelState();
+    showHistoryView();
+
+    int modifiedCount = 0;
+    for (const FileEntry &entry : std::as_const(m_files)) {
+        if (entry.state == FileState::Modified) {
+            ++modifiedCount;
+        }
+    }
+
+    refreshStatusBar(QStringLiteral("已刷新文件状态，检测到 %1 个已修改文件").arg(modifiedCount));
+}
+
+void MainWindow::openRemoteMenu()
+{
+    if (ui->stackedMain->currentWidget() != ui->pageWorkspace) {
+        QMessageBox::information(this,
+                                 QStringLiteral("尚未打开仓库"),
+                                 QStringLiteral("请先打开或克隆一个仓库，再管理远端仓库。"));
+        return;
+    }
+
+    QMenu menu(this);
+    QAction *addRemoteAction = menu.addAction(QStringLiteral("添加远端仓库"));
+    QAction *bindRemoteBranchAction = menu.addAction(QStringLiteral("绑定远端分支"));
+    QAction *removeRemoteAction = menu.addAction(QStringLiteral("删除远端关联"));
+
+    QWidget *remoteButton = ui->toolBarMain->widgetForAction(m_remoteAction);
+    const QPoint menuPos = remoteButton
+                               ? remoteButton->mapToGlobal(QPoint(0, remoteButton->height()))
+                               : QCursor::pos();
+    QAction *selectedAction = menu.exec(menuPos);
+
+    if (selectedAction == addRemoteAction) {
+        addRemotePrototype();
+    } else if (selectedAction == bindRemoteBranchAction) {
+        bindRemoteBranchPrototype();
+    } else if (selectedAction == removeRemoteAction) {
+        removeRemotePrototype();
+    }
+}
+
+void MainWindow::addRemotePrototype()
+{
+    bool nameConfirmed = false;
+    const QString remoteName = QInputDialog::getText(this,
+                                                     QStringLiteral("添加远端仓库"),
+                                                     QStringLiteral("请输入远端名称："),
+                                                     QLineEdit::Normal,
+                                                     QStringLiteral("origin"),
+                                                     &nameConfirmed)
+                                   .trimmed();
+    if (!nameConfirmed || remoteName.isEmpty()) {
+        refreshStatusBar(QStringLiteral("已取消添加远端仓库"));
+        return;
+    }
+
+    if (m_remoteNames.contains(remoteName, Qt::CaseInsensitive)) {
+        QMessageBox::information(this,
+                                 QStringLiteral("远端已存在"),
+                                 QStringLiteral("远端 %1 已存在，请使用其他名称。").arg(remoteName));
+        refreshStatusBar(QStringLiteral("添加失败：远端 %1 已存在").arg(remoteName));
+        return;
+    }
+
+    bool urlConfirmed = false;
+    const QString remoteUrl = QInputDialog::getText(this,
+                                                    QStringLiteral("添加远端仓库"),
+                                                    QStringLiteral("请输入远端地址："),
+                                                    QLineEdit::Normal,
+                                                    QStringLiteral("https://example.com/team/repo.git"),
+                                                    &urlConfirmed)
+                                  .trimmed();
+    if (!urlConfirmed || remoteUrl.isEmpty()) {
+        refreshStatusBar(QStringLiteral("已取消添加远端仓库"));
+        return;
+    }
+
+    m_remoteNames << remoteName;
+    m_remoteBranches << QStringLiteral("%1/main").arg(remoteName);
+    m_remoteBranches << QStringLiteral("%1/dev").arg(remoteName);
+
+    refreshStatusBar(QStringLiteral("已添加远端 %1 -> %2（原型模拟）").arg(remoteName, remoteUrl));
+}
+
+void MainWindow::removeRemotePrototype()
+{
+    if (m_remoteNames.isEmpty()) {
+        QMessageBox::information(this,
+                                 QStringLiteral("无远端可删"),
+                                 QStringLiteral("当前仓库还没有可删除的远端关联。"));
+        refreshStatusBar(QStringLiteral("删除失败：当前没有远端关联"));
+        return;
+    }
+
+    bool confirmed = false;
+    const QString remoteName = QInputDialog::getItem(this,
+                                                     QStringLiteral("删除远端关联"),
+                                                     QStringLiteral("请选择要删除的远端："),
+                                                     m_remoteNames,
+                                                     0,
+                                                     false,
+                                                     &confirmed);
+    if (!confirmed || remoteName.trimmed().isEmpty()) {
+        refreshStatusBar(QStringLiteral("已取消删除远端关联"));
+        return;
+    }
+
+    m_remoteNames.removeAll(remoteName);
+    for (int index = m_remoteBranches.size() - 1; index >= 0; --index) {
+        if (m_remoteBranches.at(index).startsWith(remoteName + QStringLiteral("/"))) {
+            m_remoteBranches.removeAt(index);
+        }
+    }
+
+    if (m_boundRemoteBranch.startsWith(remoteName + QStringLiteral("/"))) {
+        m_boundRemoteBranch.clear();
+        m_hasUpstreamBinding = false;
+    }
+
+    refreshStatusBar(QStringLiteral("已删除远端 %1（原型模拟）").arg(remoteName));
+}
+
+bool MainWindow::bindRemoteBranchPrototype()
+{
+    if (m_remoteNames.isEmpty()) {
+        QMessageBox::information(this,
+                                 QStringLiteral("缺少远端仓库"),
+                                 QStringLiteral("当前仓库还没有远端仓库，请先添加远端仓库。"));
+        refreshStatusBar(QStringLiteral("绑定失败：当前没有远端仓库"));
+        return false;
+    }
+
+    bool remoteConfirmed = false;
+    const QString remoteName = QInputDialog::getItem(this,
+                                                     QStringLiteral("绑定远端分支"),
+                                                     QStringLiteral("请选择远端仓库："),
+                                                     m_remoteNames,
+                                                     0,
+                                                     false,
+                                                     &remoteConfirmed);
+    if (!remoteConfirmed || remoteName.trimmed().isEmpty()) {
+        refreshStatusBar(QStringLiteral("已取消绑定远端分支"));
+        return false;
+    }
+
+    QStringList branchChoices;
+    for (const QString &remoteBranch : std::as_const(m_remoteBranches)) {
+        const QString prefix = remoteName + QStringLiteral("/");
+        if (remoteBranch.startsWith(prefix)) {
+            branchChoices << remoteBranch.mid(prefix.size());
+        }
+    }
+
+    if (branchChoices.isEmpty()) {
+        QMessageBox::information(this,
+                                 QStringLiteral("缺少远端分支"),
+                                 QStringLiteral("远端 %1 当前没有可绑定的分支。").arg(remoteName));
+        refreshStatusBar(QStringLiteral("绑定失败：远端 %1 没有可用分支").arg(remoteName));
+        return false;
+    }
+
+    bool branchConfirmed = false;
+    const QString branchName = QInputDialog::getItem(this,
+                                                     QStringLiteral("绑定远端分支"),
+                                                     QStringLiteral("请选择 %1 的远端分支：").arg(remoteName),
+                                                     branchChoices,
+                                                     0,
+                                                     false,
+                                                     &branchConfirmed);
+    if (!branchConfirmed || branchName.trimmed().isEmpty()) {
+        refreshStatusBar(QStringLiteral("已取消绑定远端分支"));
+        return false;
+    }
+
+    m_boundRemoteBranch = QStringLiteral("%1/%2").arg(remoteName, branchName);
+    m_hasUpstreamBinding = true;
+    refreshStatusBar(QStringLiteral("已将本地分支 %1 绑定到 %2（原型模拟）").arg(m_currentBranch, m_boundRemoteBranch));
+    return true;
+}
+
 bool MainWindow::ensureRemoteBranchBinding()
 {
     if (m_hasUpstreamBinding) {
         return true;
     }
 
-    bool confirmed = false;
-    const QString remoteBranch = QInputDialog::getItem(this,
-                                                       QStringLiteral("绑定远端分支"),
-                                                       QStringLiteral("当前分支 %1 尚未绑定远端分支，请选择一个远端分支：")
-                                                           .arg(m_currentBranch),
-                                                       m_remoteBranches,
-                                                       0,
-                                                       false,
-                                                       &confirmed);
-
-    if (!confirmed || remoteBranch.trimmed().isEmpty()) {
+    if (!bindRemoteBranchPrototype()) {
         refreshStatusBar(QStringLiteral("提交已取消：当前分支未绑定远端分支"));
         return false;
     }
 
-    m_boundRemoteBranch = remoteBranch;
-    m_hasUpstreamBinding = true;
-    refreshStatusBar(QStringLiteral("已将 %1 绑定到 %2（原型模拟）").arg(m_currentBranch, m_boundRemoteBranch));
     return true;
 }
 
@@ -415,14 +633,14 @@ void MainWindow::toggleFileSelection(QListWidgetItem *item)
 
     FileEntry &entry = m_files[fileIndex];
     if (!entry.selectable) {
-        refreshStatusBar(QStringLiteral("%1 当前不可加入待提交列表").arg(entry.name));
+        refreshStatusBar(QStringLiteral("%1 当前没有可提交的修改").arg(entry.name));
         return;
     }
 
     entry.selected = !entry.selected;
     refreshFileList();
     refreshCommitPanelState();
-    refreshStatusBar(QStringLiteral("%1 已%2待提交").arg(entry.name, entry.selected ? QStringLiteral("加入") : QStringLiteral("移出")));
+    refreshStatusBar(QStringLiteral("%1 已%2").arg(entry.name, entry.selected ? QStringLiteral("选中") : QStringLiteral("取消选中")));
 }
 
 QString MainWindow::formatFileEntryText(const FileEntry &entry) const
@@ -432,7 +650,7 @@ QString MainWindow::formatFileEntryText(const FileEntry &entry) const
         return QStringLiteral("%1 %2  已修改")
             .arg(entry.selected ? QStringLiteral("[x]") : QStringLiteral("[ ]"), entry.name);
     case FileState::Untracked:
-        return QStringLiteral("[ ] %1  未跟踪").arg(entry.name);
+        return QStringLiteral("    %1  未跟踪").arg(entry.name);
     case FileState::Clean:
     default:
         return QStringLiteral("    %1  无变更").arg(entry.name);
