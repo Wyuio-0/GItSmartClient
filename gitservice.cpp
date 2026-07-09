@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QMap>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -320,4 +321,287 @@ QString GitService::getCurrentBranch(const QString &repoPath)
         return QString();
     }
     return branch;
+}
+
+GitService::Result GitService::listRemotes(const QString &repoPath,
+                                             QVector<RemoteInfo> *remotes,
+                                             QString *errorHint)
+{
+    if (remotes != nullptr) {
+        remotes->clear();
+    }
+    if (errorHint != nullptr) {
+        errorHint->clear();
+    }
+
+    const Result result = runGitCommand(repoPath,
+                                         QStringList{QStringLiteral("remote"),
+                                                     QStringLiteral("-v")});
+    if (!result.success) {
+        if (errorHint != nullptr) {
+            *errorHint = result.standardError.trimmed().isEmpty()
+                             ? result.standardOutput.trimmed()
+                             : result.standardError.trimmed();
+        }
+        return result;
+    }
+
+    if (remotes == nullptr) {
+        return result;
+    }
+
+    const QStringList lines = result.standardOutput.split(QStringLiteral("\n"),
+                                                            Qt::SkipEmptyParts);
+    QMap<QString, RemoteInfo> infoMap;
+    for (const QString &line : lines) {
+        // 格式: <name>\t<url> (fetch)  或  <name>\t<url> (push)
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty()) {
+            continue;
+        }
+        const int tabIdx = trimmed.indexOf(QLatin1Char('\t'));
+        if (tabIdx < 0) {
+            continue;
+        }
+        const QString name = trimmed.left(tabIdx);
+        const QString rest = trimmed.mid(tabIdx + 1);
+        const int parenIdx = rest.lastIndexOf(QLatin1Char('('));
+        const QString url = parenIdx >= 0 ? rest.left(parenIdx).trimmed() : rest.trimmed();
+        const bool isPush = rest.contains(QStringLiteral("(push)"));
+
+        if (infoMap.contains(name)) {
+            if (isPush) {
+                infoMap[name].pushUrl = url;
+            } else {
+                infoMap[name].fetchUrl = url;
+                if (infoMap[name].pushUrl.isEmpty()) {
+                    infoMap[name].pushUrl = url;
+                }
+            }
+        } else {
+            RemoteInfo info;
+            info.name = name;
+            if (isPush) {
+                info.pushUrl = url;
+            } else {
+                info.fetchUrl = url;
+                info.pushUrl = url;
+            }
+            infoMap.insert(name, info);
+        }
+    }
+
+    for (const RemoteInfo &info : infoMap) {
+        remotes->append(info);
+    }
+    return result;
+}
+
+GitService::Result GitService::addRemote(const QString &repoPath,
+                                           const QString &name,
+                                           const QString &url)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    if (name.trimmed().isEmpty() || url.trimmed().isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("远端名称和 URL 不能为空。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("remote"),
+                                     QStringLiteral("add"),
+                                     name.trimmed(),
+                                     url.trimmed()});
+}
+
+GitService::Result GitService::removeRemote(const QString &repoPath,
+                                              const QString &name)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    if (name.trimmed().isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("远端名称不能为空。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("remote"),
+                                     QStringLiteral("remove"),
+                                     name.trimmed()});
+}
+
+GitService::Result GitService::listBranches(const QString &repoPath,
+                                              QVector<BranchInfo> *branches,
+                                              QString *errorHint)
+{
+    if (branches != nullptr) {
+        branches->clear();
+    }
+    if (errorHint != nullptr) {
+        errorHint->clear();
+    }
+
+    const Result result = runGitCommand(repoPath,
+                                         QStringList{QStringLiteral("branch"),
+                                                     QStringLiteral("-a")});
+    if (!result.success) {
+        if (errorHint != nullptr) {
+            *errorHint = result.standardError.trimmed().isEmpty()
+                             ? result.standardOutput.trimmed()
+                             : result.standardError.trimmed();
+        }
+        return result;
+    }
+
+    if (branches == nullptr) {
+        return result;
+    }
+
+    const QStringList lines = result.standardOutput.split(QStringLiteral("\n"),
+                                                            Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        BranchInfo info;
+        QString name = line.trimmed();
+        if (name.isEmpty()) {
+            continue;
+        }
+        // 当前分支标记：* 开头
+        if (name.startsWith(QLatin1Char('*'))) {
+            info.isCurrent = true;
+            name = name.mid(1).trimmed();
+        }
+        // 远程分支标记：remotes/ 前缀
+        if (name.startsWith(QStringLiteral("remotes/"))) {
+            info.isRemote = true;
+            name = name.mid(QStringLiteral("remotes/").size());
+        }
+        info.name = name;
+        branches->append(info);
+    }
+    return result;
+}
+
+GitService::Result GitService::switchBranch(const QString &repoPath,
+                                              const QString &branchName)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    if (branchName.trimmed().isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("分支名不能为空。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("checkout"),
+                                     branchName.trimmed()});
+}
+
+GitService::Result GitService::createBranch(const QString &repoPath,
+                                              const QString &branchName)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    if (branchName.trimmed().isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("分支名不能为空。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("branch"),
+                                     branchName.trimmed()});
+}
+
+GitService::Result GitService::deleteBranch(const QString &repoPath,
+                                              const QString &branchName)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    if (branchName.trimmed().isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("分支名不能为空。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("branch"),
+                                     QStringLiteral("-d"),
+                                     branchName.trimmed()});
+}
+
+GitService::Result GitService::pushBranch(const QString &repoPath,
+                                            const QString &remote,
+                                            const QString &branchName)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("push"),
+                                     remote.trimmed(),
+                                     branchName.trimmed()});
+}
+
+GitService::Result GitService::setUpstreamBranch(const QString &repoPath,
+                                                   const QString &remote,
+                                                   const QString &branchName)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    const QString upstreamRef = remote.trimmed()
+                                + QStringLiteral("/")
+                                + branchName.trimmed();
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("branch"),
+                                     QStringLiteral("--set-upstream-to"),
+                                     upstreamRef});
+}
+
+QString GitService::getCurrentUpstream(const QString &repoPath)
+{
+    if (repoPath.isEmpty()) {
+        return QString();
+    }
+    const Result result = runGitCommand(
+        repoPath,
+        QStringList{QStringLiteral("rev-parse"),
+                    QStringLiteral("--abbrev-ref"),
+                    QStringLiteral("--symbolic-full-name"),
+                    QStringLiteral("@{u}")});
+    if (!result.success) {
+        return QString();
+    }
+    const QString upstream = result.standardOutput.trimmed();
+    return upstream.isEmpty() ? QString() : upstream;
 }

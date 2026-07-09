@@ -16,7 +16,8 @@ SOURCES += \
     help_dialog.cpp \
     main.cpp \
     mainwindow.cpp \
-    preferences_dialog.cpp
+    preferences_dialog.cpp \
+    remote_dialog.cpp
 
 HEADERS += \
     ai_settings_dialog.h \
@@ -25,7 +26,8 @@ HEADERS += \
     gitservice.h \
     help_dialog.h \
     mainwindow.h \
-    preferences_dialog.h
+    preferences_dialog.h \
+    remote_dialog.h
 
 FORMS += \
     ai_settings_dialog.ui \
@@ -33,7 +35,8 @@ FORMS += \
     clone_dialog.ui \
     help_dialog.ui \
     mainwindow.ui \
-    preferences_dialog.ui
+    preferences_dialog.ui \
+    remote_dialog.ui
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin

@@ -1,12 +1,12 @@
-﻿#include "mainwindow.h"
-
+#include "mainwindow.h"
+#include "ui_mainwindow.h"
 #include "ai_settings_dialog.h"
 #include "branch_dialog.h"
 #include "clone_dialog.h"
 #include "gitservice.h"
 #include "help_dialog.h"
 #include "preferences_dialog.h"
-#include "ui_mainwindow.h"
+#include "remote_dialog.h"
 
 #include <QAction>
 #include <QBrush>
@@ -106,7 +106,29 @@ void MainWindow::setupConnections()
         refreshStatusBar(QStringLiteral("Fetch 功能暂未接入"));
     });
     connect(m_remoteAction, &QAction::triggered, this, [this]() {
-        refreshStatusBar(QStringLiteral("远端管理功能暂未接入"));
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this,
+                                     QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            refreshStatusBar(QStringLiteral("远端管理：未打开仓库"));
+            return;
+        }
+        RemoteDialog dialog(m_currentRepoPath, this);
+        dialog.exec();
+    });
+    connect(ui->actionSwitchBranch, &QAction::triggered, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this,
+                                     QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            refreshStatusBar(QStringLiteral("分支切换：未打开仓库"));
+            return;
+        }
+        BranchDialog dialog(m_currentRepoPath, this);
+        if (dialog.exec() == QDialog::Accepted) {
+            refreshFileTree();
+            refreshStatusBar(QStringLiteral("已切换到分支"));
+        }
     });
     connect(ui->actionPull, &QAction::triggered, this, [this]() {
         refreshStatusBar(QStringLiteral("Pull 功能暂未接入"));
@@ -429,9 +451,21 @@ void MainWindow::refreshStatusBar(const QString &operationState)
         m_operationState = operationState;
     }
 
-    m_repoLabel->setText(m_currentRepoPath.isEmpty()
-                             ? QStringLiteral("仓库：未打开仓库")
-                             : QStringLiteral("仓库：%1").arg(m_currentRepoPath));
+    if (m_currentRepoPath.isEmpty()) {
+        m_repoLabel->setText(QStringLiteral("仓库：未打开仓库"));
+    } else {
+        const QString branch = GitService::getCurrentBranch(m_currentRepoPath);
+        const QString upstream = GitService::getCurrentUpstream(m_currentRepoPath);
+        if (branch.isEmpty()) {
+            m_repoLabel->setText(QStringLiteral("仓库：%1").arg(m_currentRepoPath));
+        } else if (upstream.isEmpty()) {
+            m_repoLabel->setText(QStringLiteral("仓库：%1  |  分支：%2  |  远端：无")
+                                     .arg(m_currentRepoPath, branch));
+        } else {
+            m_repoLabel->setText(QStringLiteral("仓库：%1  |  分支：%2  |  远端：%3")
+                                     .arg(m_currentRepoPath, branch, upstream));
+        }
+    }
 
     int changed = 0;
     int untracked = 0;
