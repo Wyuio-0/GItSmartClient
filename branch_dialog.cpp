@@ -41,8 +41,6 @@ BranchDialog::BranchDialog(const QString &repoPath, QWidget *parent)
             this, &BranchDialog::onDeleteBranchClicked);
     connect(ui->buttonSwitchBranch, &QPushButton::clicked,
             this, &BranchDialog::onSwitchBranchClicked);
-    connect(ui->buttonPushBranch, &QPushButton::clicked,
-            this, &BranchDialog::onPushBranchClicked);
     connect(ui->buttonSetUpstream, &QPushButton::clicked,
             this, &BranchDialog::onSetUpstreamClicked);
     connect(ui->tableLocalBranches, &QTableWidget::itemDoubleClicked,
@@ -361,61 +359,6 @@ void BranchDialog::onSwitchBranchClicked()
                              QStringLiteral("切换成功"),
                              QStringLiteral("已切换到分支「%1」。").arg(branch));
     accept();
-}
-
-void BranchDialog::onPushBranchClicked()
-{
-    const QString branch = selectedBranch();
-    if (branch.isEmpty()) {
-        QMessageBox::information(this,
-                                 QStringLiteral("未选择分支"),
-                                 QStringLiteral("请先在列表中选中一个分支。"));
-        return;
-    }
-
-    // 获取远端列表，让用户选择推送到哪个远端
-    QVector<GitService::RemoteInfo> remotes;
-    QString errorHint;
-    GitService::Result listResult = GitService::listRemotes(m_repoPath, &remotes, &errorHint);
-    if (!listResult.success || remotes.isEmpty()) {
-        QMessageBox::warning(this,
-                             QStringLiteral("没有远端仓库"),
-                             QStringLiteral("当前仓库没有配置远端，无法推送。\n"
-                                            "请先通过 Remote 按钮添加远端仓库。"));
-        return;
-    }
-
-    QStringList remoteNames;
-    for (const auto &r : remotes) {
-        remoteNames.append(r.name);
-    }
-
-    bool ok = false;
-    const QString remote = QInputDialog::getItem(
-        this,
-        QStringLiteral("选择远端"),
-        QStringLiteral("请选择推送目标远端："),
-        remoteNames,
-        0,
-        false,
-        &ok);
-    if (!ok || remote.isEmpty()) {
-        return;
-    }
-
-    const GitService::Result result = GitService::pushBranch(m_repoPath, remote, branch);
-    if (!result.success) {
-        QMessageBox::warning(this,
-                             QStringLiteral("推送失败"),
-                             QStringLiteral("git push 执行失败：\n%1")
-                                 .arg(result.standardError));
-        return;
-    }
-
-    QMessageBox::information(this,
-                             QStringLiteral("推送成功"),
-                             QStringLiteral("已将分支「%1」推送到「%2」。").arg(branch, remote));
-    refreshLocalBranches();
 }
 
 void BranchDialog::onSetUpstreamClicked()

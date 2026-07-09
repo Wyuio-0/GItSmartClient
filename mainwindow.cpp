@@ -15,6 +15,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMap>
 #include <QMenu>
@@ -100,10 +101,132 @@ void MainWindow::setupConnections()
     connect(ui->actionCloneRepository, &QAction::triggered, this, &MainWindow::cloneRepositoryPrototype);
     connect(ui->actionExitApp, &QAction::triggered, this, &QWidget::close);
     connect(ui->actionPush, &QAction::triggered, this, [this]() {
-        refreshStatusBar(QStringLiteral("Push 功能暂未接入"));
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this,
+                                     QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            refreshStatusBar(QStringLiteral("Push：未打开仓库"));
+            return;
+        }
+        const QString branch = GitService::getCurrentBranch(m_currentRepoPath);
+        if (branch.isEmpty()) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("无法推送"),
+                                 QStringLiteral("当前不在任何分支上，无法推送。"));
+            return;
+        }
+
+        // 获取远端列表
+        QVector<GitService::RemoteInfo> remotes;
+        QString errorHint;
+        const GitService::Result listResult = GitService::listRemotes(
+            m_currentRepoPath, &remotes, &errorHint);
+        if (!listResult.success || remotes.isEmpty()) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("没有远端仓库"),
+                                 QStringLiteral("当前仓库没有配置远端，无法推送。\n"
+                                                "请先通过 Remote 按钮添加远端仓库。"));
+            return;
+        }
+
+        // 如果只有一个远端，直接用它；否则让用户选择
+        QString remoteName = remotes.first().name;
+        if (remotes.size() > 1) {
+            QStringList names;
+            for (const auto &r : remotes) {
+                names.append(r.name);
+            }
+            bool ok = false;
+            const QString selected = QInputDialog::getItem(
+                this,
+                QStringLiteral("选择远端"),
+                QStringLiteral("请选择推送目标远端："),
+                names,
+                0,
+                false,
+                &ok);
+            if (!ok || selected.isEmpty()) {
+                return;
+            }
+            remoteName = selected;
+        }
+
+        const GitService::Result result = GitService::pushBranch(
+            m_currentRepoPath, remoteName, branch);
+        if (!result.success) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("推送失败"),
+                                 QStringLiteral("git push 执行失败：\n%1")
+                                     .arg(result.standardError));
+            refreshStatusBar(QStringLiteral("推送失败"));
+            return;
+        }
+
+        QMessageBox::information(this,
+                                 QStringLiteral("推送成功"),
+                                 QStringLiteral("已将分支「%1」推送到「%2」。")
+                                     .arg(branch, remoteName));
+        refreshStatusBar(QStringLiteral("已推送：%1 → %2").arg(branch, remoteName));
     });
     connect(ui->actionFetch, &QAction::triggered, this, [this]() {
-        refreshStatusBar(QStringLiteral("Fetch 功能暂未接入"));
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this,
+                                     QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            refreshStatusBar(QStringLiteral("Fetch：未打开仓库"));
+            return;
+        }
+
+        QVector<GitService::RemoteInfo> remotes;
+        QString errorHint;
+        const GitService::Result listResult = GitService::listRemotes(
+            m_currentRepoPath, &remotes, &errorHint);
+        if (!listResult.success || remotes.isEmpty()) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("没有远端仓库"),
+                                 QStringLiteral("当前仓库没有配置远端，无法获取更新。\n"
+                                                "请先通过 Remote 按钮添加远端仓库。"));
+            return;
+        }
+
+        QString remoteName;
+        if (remotes.size() == 1) {
+            remoteName = remotes.first().name;
+        } else {
+            QStringList names;
+            for (const auto &r : remotes) {
+                names.append(r.name);
+            }
+            bool ok = false;
+            const QString selected = QInputDialog::getItem(
+                this,
+                QStringLiteral("选择远端"),
+                QStringLiteral("请选择要获取更新的远端："),
+                names,
+                0,
+                false,
+                &ok);
+            if (!ok || selected.isEmpty()) {
+                return;
+            }
+            remoteName = selected;
+        }
+
+        const GitService::Result result = GitService::fetchRemote(m_currentRepoPath, remoteName);
+        if (!result.success) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("获取更新失败"),
+                                 QStringLiteral("git fetch 执行失败：\n%1")
+                                     .arg(result.standardError));
+            refreshStatusBar(QStringLiteral("Fetch 失败"));
+            return;
+        }
+
+        QMessageBox::information(this,
+                                 QStringLiteral("获取成功"),
+                                 QStringLiteral("已从「%1」获取最新更新。\n"
+                                                "远端分支信息已同步。").arg(remoteName));
+        refreshStatusBar(QStringLiteral("已 Fetch：%1").arg(remoteName));
     });
     connect(m_remoteAction, &QAction::triggered, this, [this]() {
         if (m_currentRepoPath.isEmpty()) {

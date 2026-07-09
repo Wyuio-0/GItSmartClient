@@ -102,6 +102,10 @@ public:
     // 成功返回形如 "origin/main" 的字符串，无上游或失败返回空串。
     static QString getCurrentUpstream(const QString &repoPath);
 
+    // 从远端获取更新（git fetch <remote>）。
+    // 不传 remote 时对所有远端执行 fetch --all。
+    static Result fetchRemote(const QString &repoPath, const QString &remote = QString());
+
     // 读取工作树全部文件状态（git status --porcelain=v1 --untracked-files=normal --ignored=no）。
     // 成功时 result.success == true，files 包含所有有状态的文件条目。
     // 若 directory 不是有效仓库，返回失败。

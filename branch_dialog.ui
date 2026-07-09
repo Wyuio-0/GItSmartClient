@@ -103,13 +103,6 @@
           </widget>
          </item>
          <item>
-          <widget class="QPushButton" name="buttonPushBranch">
-           <property name="text">
-            <string>推送</string>
-           </property>
-          </widget>
-         </item>
-         <item>
           <widget class="QPushButton" name="buttonSetUpstream">
            <property name="text">
             <string>设置上游</string>

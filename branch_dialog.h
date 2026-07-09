@@ -31,7 +31,6 @@ private slots:
     void onAddBranchClicked();
     void onDeleteBranchClicked();
     void onSwitchBranchClicked();
-    void onPushBranchClicked();
     void onSetUpstreamClicked();
     void onLocalTableDoubleClicked(QTableWidgetItem *item);
 

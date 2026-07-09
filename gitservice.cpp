@@ -605,3 +605,21 @@ QString GitService::getCurrentUpstream(const QString &repoPath)
     const QString upstream = result.standardOutput.trimmed();
     return upstream.isEmpty() ? QString() : upstream;
 }
+
+GitService::Result GitService::fetchRemote(const QString &repoPath, const QString &remote)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    QStringList args;
+    if (remote.trimmed().isEmpty()) {
+        args << QStringLiteral("fetch") << QStringLiteral("--all");
+    } else {
+        args << QStringLiteral("fetch") << remote.trimmed();
+    }
+    return runGitCommand(repoPath, args);
+}
