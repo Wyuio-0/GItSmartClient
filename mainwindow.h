@@ -34,6 +34,7 @@ private:
     void initRepository();
     void cloneRepositoryPrototype();
     void onRefreshFileStatus();
+    void onCommit();
     void onTreeItemClicked(QTreeWidgetItem *item);
     void onTreeItemContextMenuRequested(const QPoint &pos);
     // 应用焦点回到窗口时触发一次刷新（仅事件驱动，不使用轮询）。

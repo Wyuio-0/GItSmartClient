@@ -186,6 +186,26 @@ GitService::Result GitService::addAll(const QString &repoPath)
     return runGitCommand(repoPath, QStringList{QStringLiteral("add"), QStringLiteral(".")});
 }
 
+GitService::Result GitService::commit(const QString &repoPath, const QString &message)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库，无法执行 git commit。");
+        return result;
+    }
+    if (message.trimmed().isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("提交信息不能为空。");
+        return result;
+    }
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("commit"),
+                                     QStringLiteral("-m"),
+                                     message});
+}
+
 GitService::Result GitService::readFileStatus(const QString &repoPath,
                                                QVector<FileStatus> *files,
                                                QString *errorHint)
@@ -241,4 +261,63 @@ GitService::Result GitService::readFileStatus(const QString &repoPath,
         files->append(FileStatus{path, x, y});
     }
     return result;
+}
+
+GitService::Result GitService::listTrackedFiles(const QString &repoPath,
+                                                  QVector<FileStatus> *files,
+                                                  QString *errorHint)
+{
+    if (files != nullptr) {
+        files->clear();
+    }
+    if (errorHint != nullptr) {
+        errorHint->clear();
+    }
+
+    Result result = runGitCommand(repoPath,
+                                  QStringList{QStringLiteral("ls-files")});
+    if (!result.success) {
+        if (errorHint != nullptr) {
+            *errorHint = result.standardError.trimmed().isEmpty()
+                             ? result.standardOutput.trimmed()
+                             : result.standardError.trimmed();
+        }
+        return result;
+    }
+
+    if (files == nullptr) {
+        return result;
+    }
+
+    const QStringList lines = result.standardOutput.split(QStringLiteral("\n"),
+                                                            Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const QString path = line.trimmed();
+        if (path.isEmpty()) {
+            continue;
+        }
+        // 无变更的已跟踪文件：xStatus 和 yStatus 均为空格
+        files->append(FileStatus{path, QChar(' '), QChar(' ')});
+    }
+    return result;
+}
+
+QString GitService::getCurrentBranch(const QString &repoPath)
+{
+    if (repoPath.isEmpty()) {
+        return QString();
+    }
+    const Result result = runGitCommand(repoPath,
+                                         QStringList{QStringLiteral("rev-parse"),
+                                                     QStringLiteral("--abbrev-ref"),
+                                                     QStringLiteral("HEAD")},
+                                         3000);
+    if (!result.success) {
+        return QString();
+    }
+    const QString branch = result.standardOutput.trimmed();
+    if (branch.compare(QStringLiteral("HEAD"), Qt::CaseInsensitive) == 0) {
+        return QString();
+    }
+    return branch;
 }
