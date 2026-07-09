@@ -18,9 +18,16 @@ public:
     ~CloneDialog();
 
     QString localPath() const;
+    QString repositoryUrl() const;
+    QString errorMessage() const;
+
+private slots:
+    void onBrowseClicked();
+    void onCloneClicked();
 
 private:
     Ui::CloneDialog *ui;
+    QString m_errorMessage;
 };
 
 #endif // CLONE_DIALOG_H
