@@ -1,0 +1,51 @@
+QT       += core gui
+
+greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
+
+CONFIG += c++17
+
+# You can make your code fail to compile if it uses deprecated APIs.
+# In order to do so, uncomment the following line.
+#DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
+
+SOURCES += \
+    ai_settings_dialog.cpp \
+    branch_dialog.cpp \
+    clone_dialog.cpp \
+    deco_bg.cpp \
+    gitservice.cpp \
+    help_dialog.cpp \
+    lightbutton.cpp \
+    main.cpp \
+    mainwindow.cpp \
+    merge_dialog.cpp \
+    navbutton.cpp \
+    preferences_dialog.cpp \
+    remote_dialog.cpp
+
+HEADERS += \
+    ai_settings_dialog.h \
+    branch_dialog.h \
+    clone_dialog.h \
+    deco_bg.h \
+    gitservice.h \
+    help_dialog.h \
+    lightbutton.h \
+    mainwindow.h \
+    merge_dialog.h \
+    navbutton.h \
+    preferences_dialog.h \
+    remote_dialog.h
+
+FORMS += \
+    ai_settings_dialog.ui \
+    branch_dialog.ui \
+    clone_dialog.ui \
+    help_dialog.ui \
+    mainwindow.ui \
+    preferences_dialog.ui
+
+# Default rules for deployment.
+qnx: target.path = /tmp/$${TARGET}/bin
+else: unix:!android: target.path = /opt/$${TARGET}/bin
+!isEmpty(target.path): INSTALLS += target

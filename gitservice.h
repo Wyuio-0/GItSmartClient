@@ -1,0 +1,156 @@
+#ifndef GITSERVICE_H
+#define GITSERVICE_H
+
+#include <QChar>
+#include <QString>
+#include <QVector>
+
+class QProcess;
+
+class GitService
+{
+public:
+    struct Result {
+        bool success = false;
+        QString standardOutput;
+        QString standardError;
+        QString toString() const;
+    };
+
+    struct FileStatus {
+        QString path;          // 相对于仓库根目录的文件路径
+        QChar xStatus;         // 索引（暂存区）状态
+        QChar yStatus;         // 工作树状态
+    };
+
+    GitService();
+
+    static bool isGitAvailable();
+    static bool isInsideGitRepository(const QString &directory);
+    static Result runGitCommand(const QString &workingDirectory,
+                              const QStringList &arguments,
+                              int timeoutMs = 30000);
+
+    // 异步执行 git 命令：返回 QProcess 指针，调用方连接 finished 信号后自行读取输出。
+    // 超时时间过后自动终止进程。parent 控制进程的生命周期。
+    static QProcess *runGitCommandAsync(const QString &workingDirectory,
+                                        const QStringList &arguments,
+                                        QObject *parent = nullptr,
+                                        int timeoutMs = 120000);
+
+    Result initRepository(const QString &directory);
+    Result initBareRepository(const QString &directory);
+
+    // 对工作区执行 ``git add .``，把所有变更/新增文件加入暂存区。
+    static Result addAll(const QString &repoPath);
+
+    // 执行 ``git commit -m <message>``，把暂存区内容提交到本地仓库。
+    // message 为空时提交失败。
+    static Result commit(const QString &repoPath, const QString &message);
+
+    // 读取仓库所有已跟踪文件（git ls-files），不包含未跟踪文件。
+    // 成功时 files 包含所有已跟踪文件，xStatus/yStatus 均为 ' '（空格，表示无变更）。
+    static Result listTrackedFiles(const QString &repoPath,
+                                    QVector<FileStatus> *files,
+                                    QString *errorHint = nullptr);
+
+    // 读取当前分支名（git rev-parse --abbrev-ref HEAD）。
+    // 成功时返回分支名；若不在仓库中或 detached HEAD 则返回空串。
+    static QString getCurrentBranch(const QString &repoPath);
+
+    // 远端仓库操作
+    // 列出所有远端仓库（git remote -v），返回 {name, (fetchUrl, pushUrl)} 列表。
+    struct RemoteInfo {
+        QString name;
+        QString fetchUrl;
+        QString pushUrl;
+    };
+    static Result listRemotes(const QString &repoPath,
+                               QVector<RemoteInfo> *remotes,
+                               QString *errorHint = nullptr);
+
+    // 添加远端仓库（git remote add <name> <url>）。
+    static Result addRemote(const QString &repoPath,
+                             const QString &name,
+                             const QString &url);
+
+    // 删除远端仓库（git remote remove <name>）。
+    static Result removeRemote(const QString &repoPath, const QString &name);
+
+    // 分支操作
+    struct BranchInfo {
+        QString name;
+        bool isCurrent = false;
+        bool isRemote = false;
+    };
+    // 列出所有分支（git branch -a），返回本地 + 远程分支列表。
+    static Result listBranches(const QString &repoPath,
+                                QVector<BranchInfo> *branches,
+                                QString *errorHint = nullptr);
+
+    // 切换到指定分支（git checkout <branch>）。
+    static Result switchBranch(const QString &repoPath, const QString &branchName);
+
+    // 创建本地分支（git branch <name>）。
+    static Result createBranch(const QString &repoPath, const QString &branchName);
+
+    // 删除本地分支（git branch -d <name>，安全删除）。
+    static Result deleteBranch(const QString &repoPath, const QString &branchName);
+
+    // 推送当前分支到远端（git push <remote> <branch>）。
+    static Result pushBranch(const QString &repoPath,
+                              const QString &remote,
+                              const QString &branchName);
+
+    // 设置本地分支的上游跟踪（git branch --set-upstream-to=<remote>/<branch>）。
+    static Result setUpstreamBranch(const QString &repoPath,
+                                     const QString &remote,
+                                     const QString &branchName);
+
+    // 获取当前分支的上游跟踪（git rev-parse --abbrev-ref --symbolic-full-name @{u}）。
+    // 成功返回形如 "origin/main" 的字符串，无上游或失败返回空串。
+    static QString getCurrentUpstream(const QString &repoPath);
+
+    // 从远端获取更新（git fetch <remote>）。
+    // 不传 remote 时对所有远端执行 fetch --all。
+    static Result fetchRemote(const QString &repoPath, const QString &remote = QString());
+
+    // 合并指定分支到当前分支（git merge <branch>）。
+    // branchName 可以是本地分支名或远程分支名（如 origin/main）。
+    static Result mergeBranch(const QString &repoPath, const QString &branchName);
+
+    // 中止当前合并（git merge --abort）。
+    static Result abortMerge(const QString &repoPath);
+
+    // 检查是否存在未完成的合并（MERGE_HEAD 是否存在）。
+    static bool isMergeInProgress(const QString &repoPath);
+
+    // 从远端拉取更新（git pull <remote> <branch>）。
+    // 不传参数时使用当前分支的上游跟踪。
+    static Result pullBranch(const QString &repoPath,
+                              const QString &remote = QString(),
+                              const QString &branch = QString());
+
+    // ── Stash 操作 ──
+    // 暂存当前工作区修改（git stash push）。
+    // message 为空时使用自动生成的消息。
+    static Result stashPush(const QString &repoPath, const QString &message = QString());
+
+    // 弹出最近一次 stash（git stash pop）。
+    static Result stashPop(const QString &repoPath);
+
+    // 列出所有 stash（git stash list），每行一条。
+    static Result stashList(const QString &repoPath, QStringList *stashes);
+
+    // 读取工作树全部文件状态（git status --porcelain=v1 --untracked-files=normal --ignored=no）。
+    // 成功时 result.success == true，files 包含所有有状态的文件条目。
+    // 若 directory 不是有效仓库，返回失败。
+    static Result readFileStatus(const QString &repoPath,
+                                  QVector<FileStatus> *files,
+                                  QString *errorHint = nullptr);
+
+private:
+    static QString findGitExecutable();
+};
+
+#endif // GITSERVICE_H
