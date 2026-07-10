@@ -525,13 +525,18 @@ void MainWindow::setupConnections()
             return;
         }
 
+        // 收集变更文件及其 diff
         QStringList changedFiles;
+        QStringList fileDiffs;
         for (const GitService::FileStatus &s : m_cachedStatus) {
             if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
                 continue;
             if (s.xStatus.isSpace() && s.yStatus.isSpace())
                 continue;
             changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
+            QString diff = getFileDiff(m_currentRepoPath, s.path);
+            if (!diff.isEmpty())
+                fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
         }
 
         if (changedFiles.isEmpty()) {
@@ -552,13 +557,15 @@ void MainWindow::setupConnections()
 
         QString prompt = QStringLiteral(
             "你是一个 Git 提交信息生成助手。\n"
-            "根据以下文件变更列表，生成一条符合 Conventional Commits 规范的提交信息。\n"
+            "根据以下文件变更内容，生成一条符合 Conventional Commits 规范的提交信息。\n"
             "格式: <type>(<scope>): <description>\n"
             "type 可选: feat, fix, docs, style, refactor, test, chore, perf\n"
             "用中文描述。\n"
             "只输出一行提交信息，不要多余的文字、不要解释、不要对话。\n\n"
-            "变更文件：\n%1")
-            .arg(changedFiles.join(QStringLiteral("\n")));
+            "变更文件：\n%1\n\n"
+            "文件差异 / 内容：\n%2")
+            .arg(changedFiles.join(QStringLiteral("\n")),
+                 fileDiffs.join(QStringLiteral("\n\n")));
 
         refreshStatusBar(QStringLiteral("AI 生成中..."));
 
@@ -585,13 +592,18 @@ void MainWindow::setupConnections()
             return;
         }
 
+        // 收集变更文件及其 diff
         QStringList changedFiles;
+        QStringList fileDiffs;
         for (const GitService::FileStatus &s : m_cachedStatus) {
             if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
                 continue;
             if (s.xStatus.isSpace() && s.yStatus.isSpace())
                 continue;
             changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
+            QString diff = getFileDiff(m_currentRepoPath, s.path);
+            if (!diff.isEmpty())
+                fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
         }
 
         if (changedFiles.isEmpty()) {
@@ -610,15 +622,18 @@ void MainWindow::setupConnections()
         }
 
         QString prompt = QStringLiteral(
-            "你是一个代码审查助手。审查以下变更涉及的文件类型，给出审查建议：\n"
-            "1. 检查命名规范和代码风格\n"
-            "2. 潜在的安全风险\n"
-            "3. 可能的逻辑错误\n"
-            "4. 性能优化建议\n\n"
+            "你是一个代码审查助手。审查以下代码变更，检查：\n"
+            "1. 遗留调试代码（TODO、FIXME、注释掉的代码）\n"
+            "2. 安全风险（硬编码密码、SQL注入等）\n"
+            "3. 逻辑错误（空指针、数组越界等）\n"
+            "4. 性能问题\n"
+            "5. 代码风格\n\n"
             "按格式输出：\n"
             "[CRITICAL] 问题描述\n[WARNING] 问题描述\n[SUGGESTION] 问题描述\n\n"
-            "变更文件：\n%1")
-            .arg(changedFiles.join(QStringLiteral("\n")));
+            "变更文件：\n%1\n\n"
+            "文件差异 / 内容：\n%2")
+            .arg(changedFiles.join(QStringLiteral("\n")),
+                 fileDiffs.join(QStringLiteral("\n\n")));
 
         refreshStatusBar(QStringLiteral("AI 审查中..."));
 

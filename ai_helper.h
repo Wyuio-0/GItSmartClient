@@ -17,8 +17,8 @@ QString askAI(const QString &apiUrl,
               const QString &model,
               const QString &message);
 
-// ── 获取文件 diff 接口 ──
-// 当前返回空，等 B/C 同学接入真实 Git 后实现
-QString getFileDiff(const QString &filePath);
+// ── 获取文件 diff / 内容 ──
+// repoPath: 仓库根目录；filePath: 相对路径
+QString getFileDiff(const QString &repoPath, const QString &filePath);
 
 #endif // AI_HELPER_H
