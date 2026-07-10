@@ -271,22 +271,55 @@
               <widget class="QWidget" name="pageHistoryView">
                <layout class="QVBoxLayout" name="verticalLayoutHistory">
                 <item>
-                 <widget class="QLabel" name="labelHistoryTitle">
-                  <property name="font">
-                   <font>
-                    <bold>true</bold>
-                   </font>
-                  </property>
-                  <property name="text">
-                   <string>历史节点</string>
-                  </property>
-                 </widget>
+                 <layout class="QHBoxLayout" name="horizontalLayoutHistoryHeader">
+                  <item>
+                   <widget class="QLabel" name="labelHistoryTitle">
+                    <property name="font">
+                     <font>
+                      <bold>true</bold>
+                     </font>
+                    </property>
+                    <property name="text">
+                     <string>提交历史</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <spacer name="horizontalSpacerHistory">
+                    <property name="orientation">
+                     <enum>Qt::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item>
+                   <widget class="QPushButton" name="buttonRefreshHistory">
+                    <property name="text">
+                     <string>刷新</string>
+                    </property>
+                   </widget>
+                  </item>
+                 </layout>
                 </item>
                 <item>
                  <widget class="QTreeWidget" name="treeHistory">
+                  <property name="rootIsDecorated">
+                   <bool>false</bool>
+                  </property>
+                  <property name="uniformRowHeights">
+                   <bool>true</bool>
+                  </property>
+                  <property name="alternatingRowColors">
+                   <bool>true</bool>
+                  </property>
                   <column>
                    <property name="text">
-                    <string>提交历史</string>
+                    <string>提交</string>
                    </property>
                   </column>
                  </widget>
@@ -305,7 +338,17 @@
                      </font>
                     </property>
                     <property name="text">
-                     <string>文件内容</string>
+                     <string>变更详情 (Diff)</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QLabel" name="labelPreviewFileName">
+                    <property name="styleSheet">
+                     <string notr="true">color: #666; font-size: 12px;</string>
+                    </property>
+                    <property name="text">
+                     <string/>
                     </property>
                    </widget>
                   </item>
@@ -325,16 +368,25 @@
                   <item>
                    <widget class="QPushButton" name="buttonClosePreview">
                     <property name="text">
-                     <string>关闭预览</string>
+                     <string>关闭</string>
                     </property>
                    </widget>
                   </item>
                  </layout>
                 </item>
                 <item>
-                 <widget class="QPlainTextEdit" name="plainTextFileContent">
+                 <widget class="QTextEdit" name="textDiffView">
                   <property name="readOnly">
                    <bool>true</bool>
+                  </property>
+                  <property name="fontFamily">
+                   <string>Consolas, Courier New, monospace</string>
+                  </property>
+                  <property name="fontPointSize">
+                   <number>10</number>
+                  </property>
+                  <property name="lineWrapMode">
+                   <enum>QTextEdit::NoWrap</enum>
                   </property>
                  </widget>
                 </item>

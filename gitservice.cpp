@@ -118,13 +118,22 @@ GitService::Result GitService::runGitCommand(const QString &workingDirectory,
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("LANG"), QStringLiteral("en_US.UTF-8"));
     env.insert(QStringLiteral("LC_ALL"), QStringLiteral("en_US.UTF-8"));
+    env.insert(QStringLiteral("LC_CTYPE"), QStringLiteral("en_US.UTF-8"));
+    env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     process.setProcessEnvironment(env);
 
     if (!workingDirectory.isEmpty()) {
         process.setWorkingDirectory(workingDirectory);
     }
 
-    process.start(executable, arguments);
+    // 在所有 git 命令前添加 -c 参数，强制 UTF-8 输出并关闭路径转义
+    QStringList allArgs;
+    allArgs << QStringLiteral("-c") << QStringLiteral("core.quotepath=false")
+            << QStringLiteral("-c") << QStringLiteral("i18n.logoutputencoding=utf-8")
+            << QStringLiteral("-c") << QStringLiteral("gui.encoding=utf-8");
+    allArgs.append(arguments);
+
+    process.start(executable, allArgs);
     if (!process.waitForStarted(timeoutMs)) {
         result.success = false;
         result.standardError = QStringLiteral("无法启动 git 进程：%1").arg(process.errorString());
@@ -137,15 +146,15 @@ GitService::Result GitService::runGitCommand(const QString &workingDirectory,
         process.waitForFinished(1000);
         result.success = false;
         result.standardError = QStringLiteral("git 命令执行超时。");
-        result.standardOutput = QString::fromLocal8Bit(process.readAllStandardOutput());
+        result.standardOutput = QString::fromUtf8(process.readAllStandardOutput());
         result.standardError += QStringLiteral("\n")
-                                + QString::fromLocal8Bit(process.readAllStandardError());
+                                + QString::fromUtf8(process.readAllStandardError());
         return result;
     }
 
     result.success = process.exitCode() == 0;
-    result.standardOutput = QString::fromLocal8Bit(process.readAllStandardOutput());
-    result.standardError = QString::fromLocal8Bit(process.readAllStandardError());
+    result.standardOutput = QString::fromUtf8(process.readAllStandardOutput());
+    result.standardError = QString::fromUtf8(process.readAllStandardError());
     return result;
 }
 
@@ -694,4 +703,197 @@ GitService::Result GitService::pullBranch(const QString &repoPath,
     }
 
     return runGitCommand(repoPath, args, 120000);
+}
+
+GitService::Result GitService::getFileDiff(const QString &repoPath,
+                                            const QString &filePath,
+                                            bool staged)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    if (filePath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("文件路径为空。");
+        return result;
+    }
+
+    QStringList args;
+    args << QStringLiteral("diff");
+    if (staged) {
+        args << QStringLiteral("--cached");
+    }
+    args << QStringLiteral("--") << filePath;
+
+    return runGitCommand(repoPath, args, 10000);
+}
+
+GitService::Result GitService::getCommitLog(const QString &repoPath,
+                                             QVector<CommitInfo> *commits,
+                                             int maxCount,
+                                             QString *errorHint)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        if (errorHint != nullptr) {
+            *errorHint = QStringLiteral("请先打开一个 Git 仓库。");
+        }
+        return result;
+    }
+
+    // 使用指定格式输出，便于解析
+    // %H=完整hash %h=短hash %an=作者 %ae=邮箱 %ad=日期 %s=标题 %b=正文
+    // 用特殊分隔符分隔字段和提交
+    const QString sep = QStringLiteral("\x1f");   // 字段分隔符（Unit Separator）
+    const QString commitSep = QStringLiteral("\x1e"); // 提交分隔符（Record Separator）
+
+    QString format = QStringLiteral("%H%1%h%1%an%1%ae%1%ad%1%s%1%b%2").arg(sep, commitSep);
+
+    QStringList args;
+    args << QStringLiteral("log")
+         << QStringLiteral("--pretty=format:") + format
+         << QStringLiteral("--date=iso");
+
+    if (maxCount > 0) {
+        args << QStringLiteral("-n") << QString::number(maxCount);
+    }
+
+    Result result = runGitCommand(repoPath, args, 10000);
+    if (!result.success) {
+        if (errorHint != nullptr) {
+            *errorHint = QStringLiteral("git log 执行失败。");
+        }
+        return result;
+    }
+
+    if (commits == nullptr) {
+        return result;
+    }
+
+    QString output = result.standardOutput;
+    if (output.isEmpty()) {
+        return result;
+    }
+
+    QStringList commitBlocks = output.split(commitSep, Qt::SkipEmptyParts);
+    for (const QString &block : commitBlocks) {
+        QStringList fields = block.split(sep);
+        if (fields.size() < 6) {
+            continue;
+        }
+        CommitInfo commit;
+        commit.hash = fields[0].trimmed();
+        commit.shortHash = fields[1].trimmed();
+        commit.author = fields[2].trimmed();
+        commit.email = fields[3].trimmed();
+        commit.date = fields[4].trimmed();
+        commit.message = fields[5].trimmed();
+        if (fields.size() >= 7) {
+            commit.fullMessage = commit.message;
+            const QString &body = fields[6];
+            if (!body.trimmed().isEmpty()) {
+                commit.fullMessage += QStringLiteral("\n\n") + body.trimmed();
+            }
+        } else {
+            commit.fullMessage = commit.message;
+        }
+        commits->append(commit);
+    }
+
+    return result;
+}
+
+GitService::Result GitService::getCommitDetail(const QString &repoPath,
+                                                const QString &commitHash,
+                                                CommitInfo *commit,
+                                                QString *errorHint)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        if (errorHint != nullptr) {
+            *errorHint = QStringLiteral("请先打开一个 Git 仓库。");
+        }
+        return result;
+    }
+    if (commitHash.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("提交 hash 为空。");
+        return result;
+    }
+
+    const QString sep = QStringLiteral("\x1f");
+    QString format = QStringLiteral("%H%1%h%1%an%1%ae%1%ad%1%s%1%b")
+                         .arg(sep);
+
+    QStringList args;
+    args << QStringLiteral("show")
+         << QStringLiteral("-s")
+         << QStringLiteral("--pretty=format:") + format
+         << QStringLiteral("--date=iso")
+         << commitHash;
+
+    Result result = runGitCommand(repoPath, args, 5000);
+    if (!result.success) {
+        if (errorHint != nullptr) {
+            *errorHint = QStringLiteral("git show 执行失败。");
+        }
+        return result;
+    }
+
+    if (commit == nullptr) {
+        return result;
+    }
+
+    QString output = result.standardOutput.trimmed();
+    QStringList fields = output.split(sep);
+    if (fields.size() >= 6) {
+        commit->hash = fields[0].trimmed();
+        commit->shortHash = fields[1].trimmed();
+        commit->author = fields[2].trimmed();
+        commit->email = fields[3].trimmed();
+        commit->date = fields[4].trimmed();
+        commit->message = fields[5].trimmed();
+        commit->fullMessage = commit->message;
+        if (fields.size() >= 7) {
+            const QString &body = fields[6];
+            if (!body.trimmed().isEmpty()) {
+                commit->fullMessage += QStringLiteral("\n\n") + body.trimmed();
+            }
+        }
+    }
+
+    return result;
+}
+
+GitService::Result GitService::getCommitDiff(const QString &repoPath,
+                                              const QString &commitHash)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    if (commitHash.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("提交 hash 为空。");
+        return result;
+    }
+
+    QStringList args;
+    args << QStringLiteral("show")
+         << commitHash;
+
+    return runGitCommand(repoPath, args, 15000);
 }

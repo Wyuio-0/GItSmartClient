@@ -122,6 +122,40 @@ public:
                               const QString &remote = QString(),
                               const QString &branch = QString());
 
+    // 获取指定文件的 diff 内容（git diff -- <file>）。
+    // 对于已暂存的文件，使用 --cached 参数。
+    // staged: true 表示查看暂存区与 HEAD 的差异，false 表示查看工作区与暂存区的差异。
+    static Result getFileDiff(const QString &repoPath,
+                               const QString &filePath,
+                               bool staged = false);
+
+    // 提交历史
+    struct CommitInfo {
+        QString hash;          // 完整 hash
+        QString shortHash;     // 短 hash（7位）
+        QString author;        // 作者
+        QString email;         // 邮箱
+        QString date;          // 日期时间
+        QString message;       // 提交说明（第一行）
+        QString fullMessage;   // 完整提交说明
+    };
+    // 获取提交历史列表（git log）。
+    // maxCount: 最大返回条数，-1 表示不限制。
+    static Result getCommitLog(const QString &repoPath,
+                                QVector<CommitInfo> *commits,
+                                int maxCount = 50,
+                                QString *errorHint = nullptr);
+
+    // 获取指定提交的详情（git show --stat <hash>）。
+    static Result getCommitDetail(const QString &repoPath,
+                                   const QString &commitHash,
+                                   CommitInfo *commit,
+                                   QString *errorHint = nullptr);
+
+    // 获取指定提交的 diff 内容（git show <hash>）。
+    static Result getCommitDiff(const QString &repoPath,
+                                 const QString &commitHash);
+
     // 读取工作树全部文件状态（git status --porcelain=v1 --untracked-files=normal --ignored=no）。
     // 成功时 result.success == true，files 包含所有有状态的文件条目。
     // 若 directory 不是有效仓库，返回失败。
