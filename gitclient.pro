@@ -1,5 +1,6 @@
 QT       += core gui network
 
+
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
 CONFIG += c++17
@@ -13,19 +14,25 @@ SOURCES += \
     ai_settings_dialog.cpp \
     branch_dialog.cpp \
     clone_dialog.cpp \
+    gitservice.cpp \
     help_dialog.cpp \
     main.cpp \
     mainwindow.cpp \
-    preferences_dialog.cpp
+    merge_dialog.cpp \
+    preferences_dialog.cpp \
+    remote_dialog.cpp
 
 HEADERS += \
     ai_helper.h \
     ai_settings_dialog.h \
     branch_dialog.h \
     clone_dialog.h \
+    gitservice.h \
     help_dialog.h \
     mainwindow.h \
-    preferences_dialog.h
+    merge_dialog.h \
+    preferences_dialog.h \
+    remote_dialog.h
 
 FORMS += \
     ai_settings_dialog.ui \
@@ -33,7 +40,9 @@ FORMS += \
     clone_dialog.ui \
     help_dialog.ui \
     mainwindow.ui \
-    preferences_dialog.ui
+    merge_dialog.ui \
+    preferences_dialog.ui \
+    remote_dialog.ui
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin

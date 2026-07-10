@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>520</width>
-    <height>240</height>
+    <width>560</width>
+    <height>260</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -24,28 +24,42 @@
    <item>
     <widget class="QLineEdit" name="editRemoteUrl">
      <property name="placeholderText">
-      <string>https://example.com/user/repo.git</string>
+      <string>例如 https://github.com/user/repo.git</string>
      </property>
     </widget>
    </item>
    <item>
     <widget class="QLabel" name="labelLocalPath">
      <property name="text">
-      <string>本地存放路径</string>
+      <string>本地存放目录（需要为不存在或空目录）</string>
      </property>
     </widget>
    </item>
    <item>
-    <widget class="QLineEdit" name="editLocalPath">
-     <property name="placeholderText">
-      <string>D:/project/demo</string>
-     </property>
-    </widget>
+    <layout class="QHBoxLayout" name="horizontalLayoutPath">
+     <item>
+      <widget class="QLineEdit" name="editLocalPath">
+       <property name="placeholderText">
+        <string>请填写本地仓库存放目录</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="buttonBrowse">
+       <property name="text">
+        <string>浏览…</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
    </item>
    <item>
     <widget class="QLabel" name="labelProgress">
      <property name="text">
       <string>等待开始克隆</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
      </property>
     </widget>
    </item>

@@ -135,6 +135,19 @@
               </widget>
              </item>
              <item>
+              <widget class="QPushButton" name="buttonInitRepoWelcome">
+               <property name="minimumSize">
+                <size>
+                 <width>150</width>
+                 <height>36</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>初始化本地仓库</string>
+               </property>
+              </widget>
+             </item>
+             <item>
               <widget class="QPushButton" name="buttonCloneRepoWelcome">
                <property name="minimumSize">
                 <size>
@@ -217,10 +230,23 @@
              </widget>
             </item>
             <item>
-             <widget class="QListWidget" name="listFiles">
+             <widget class="QTreeWidget" name="treeFiles">
               <property name="contextMenuPolicy">
                <enum>Qt::CustomContextMenu</enum>
               </property>
+              <property name="headerHidden">
+               <bool>false</bool>
+              </property>
+              <column>
+               <property name="text">
+                <string>路径</string>
+               </property>
+              </column>
+              <column>
+               <property name="text">
+                <string>状态</string>
+               </property>
+              </column>
              </widget>
             </item>
             <item>
@@ -396,6 +422,7 @@ QMenu {
     <property name="title">
      <string>文件</string>
     </property>
+    <addaction name="actionInitRepository"/>
     <addaction name="actionOpenRepository"/>
     <addaction name="actionCloneRepository"/>
     <addaction name="separator"/>
@@ -449,14 +476,20 @@ QToolButton {
     <enum>TopToolBarArea</enum>
    </attribute>
    <addaction name="actionSwitchBranch"/>
-   <addaction name="actionPush"/>
-   <addaction name="actionFetch"/>
-   <addaction name="actionPull"/>
-  </widget>
+  <addaction name="actionMerge"/>
+  <addaction name="actionPush"/>
+  <addaction name="actionFetch"/>
+  <addaction name="actionPull"/>
+ </widget>
   <widget class="QStatusBar" name="statusbar"/>
   <action name="actionOpenRepository">
    <property name="text">
     <string>打开仓库</string>
+   </property>
+  </action>
+  <action name="actionInitRepository">
+   <property name="text">
+    <string>初始化仓库</string>
    </property>
   </action>
   <action name="actionCloneRepository">
@@ -507,6 +540,11 @@ QToolButton {
   <action name="actionPull">
    <property name="text">
     <string>Pull</string>
+   </property>
+  </action>
+  <action name="actionMerge">
+   <property name="text">
+    <string>Merge</string>
    </property>
   </action>
  </widget>
