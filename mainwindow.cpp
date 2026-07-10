@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
+#include "ai_helper.h"
 #include "ai_settings_dialog.h"
 #include "branch_dialog.h"
 #include "clone_dialog.h"
@@ -498,7 +499,11 @@ void MainWindow::setupConnections()
     });
     connect(ui->actionAiSettings, &QAction::triggered, this, [this]() {
         AiSettingsDialog dialog(this);
-        dialog.exec();
+        if (dialog.exec() == QDialog::Accepted) {
+            saveAIConfig(dialog.apiUrl(), dialog.apiKey(),
+                         dialog.modelName(), dialog.timeout());
+            refreshStatusBar(QStringLiteral("AI 设置已保存"));
+        }
     });
     connect(ui->actionPreferences, &QAction::triggered, this, [this]() {
         PreferencesDialog dialog(this);
@@ -513,6 +518,122 @@ void MainWindow::setupConnections()
                            QStringLiteral("关于 Git 智能客户端"),
                            QStringLiteral("Git 智能客户端：基于 git 命令行的简易仓库浏览工具。"));
     });
+    // ── AI 生成提交信息 ──
+    connect(ui->buttonGenerateMessage, &QPushButton::clicked, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            refreshStatusBar(QStringLiteral("请先打开仓库"));
+            return;
+        }
+
+        QStringList changedFiles;
+        for (const GitService::FileStatus &s : m_cachedStatus) {
+            if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
+                continue;
+            if (s.xStatus.isSpace() && s.yStatus.isSpace())
+                continue;
+            changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
+        }
+
+        if (changedFiles.isEmpty()) {
+            refreshStatusBar(QStringLiteral("没有变更文件，无需生成提交信息"));
+            return;
+        }
+
+        QString apiUrl = getAIApiUrl();
+        QString apiKey = getAIApiKey();
+        QString model  = getAIModel();
+
+        if (apiUrl.isEmpty() || apiKey.isEmpty()) {
+            QMessageBox::information(this,
+                QStringLiteral("AI 未配置"),
+                QStringLiteral("请先在 文件 → AI 设置 中填写 API 信息并保存。"));
+            return;
+        }
+
+        QString prompt = QStringLiteral(
+            "你是一个 Git 提交信息生成助手。\n"
+            "根据以下文件变更列表，生成一条符合 Conventional Commits 规范的提交信息。\n"
+            "格式: <type>(<scope>): <description>\n"
+            "type 可选: feat, fix, docs, style, refactor, test, chore, perf\n"
+            "用中文描述。\n"
+            "只输出一行提交信息，不要多余的文字、不要解释、不要对话。\n\n"
+            "变更文件：\n%1")
+            .arg(changedFiles.join(QStringLiteral("\n")));
+
+        refreshStatusBar(QStringLiteral("AI 生成中..."));
+
+        QString result = askAI(apiUrl, apiKey, model, prompt);
+
+        if (result.isEmpty()) {
+            QMessageBox::warning(this,
+                QStringLiteral("生成失败"),
+                QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
+            refreshStatusBar(QStringLiteral("AI 生成失败"));
+        } else {
+            ui->editCommitMessage->setText(result);
+            refreshStatusBar(QStringLiteral("AI 提交信息已生成"));
+        }
+    });
+
+    // ── AI 代码审查 ──
+    QAction *actReviewCode = new QAction(QStringLiteral("AI 审查"), this);
+    ui->toolBarMain->addAction(actReviewCode);
+
+    connect(actReviewCode, &QAction::triggered, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            refreshStatusBar(QStringLiteral("请先打开仓库"));
+            return;
+        }
+
+        QStringList changedFiles;
+        for (const GitService::FileStatus &s : m_cachedStatus) {
+            if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
+                continue;
+            if (s.xStatus.isSpace() && s.yStatus.isSpace())
+                continue;
+            changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
+        }
+
+        if (changedFiles.isEmpty()) {
+            refreshStatusBar(QStringLiteral("没有变更文件可供审查"));
+            return;
+        }
+
+        QString apiUrl = getAIApiUrl();
+        QString apiKey = getAIApiKey();
+        QString model  = getAIModel();
+
+        if (apiUrl.isEmpty() || apiKey.isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("AI 未配置"),
+                QStringLiteral("请先在 文件 → AI 设置 中填写 API 信息并保存。"));
+            return;
+        }
+
+        QString prompt = QStringLiteral(
+            "你是一个代码审查助手。审查以下变更涉及的文件类型，给出审查建议：\n"
+            "1. 检查命名规范和代码风格\n"
+            "2. 潜在的安全风险\n"
+            "3. 可能的逻辑错误\n"
+            "4. 性能优化建议\n\n"
+            "按格式输出：\n"
+            "[CRITICAL] 问题描述\n[WARNING] 问题描述\n[SUGGESTION] 问题描述\n\n"
+            "变更文件：\n%1")
+            .arg(changedFiles.join(QStringLiteral("\n")));
+
+        refreshStatusBar(QStringLiteral("AI 审查中..."));
+
+        QString result = askAI(apiUrl, apiKey, model, prompt);
+
+        if (result.isEmpty()) {
+            QMessageBox::warning(this, QStringLiteral("审查失败"),
+                QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
+            refreshStatusBar(QStringLiteral("AI 审查失败"));
+        } else {
+            QMessageBox::information(this, QStringLiteral("AI 代码审查结果"), result);
+            refreshStatusBar(QStringLiteral("AI 代码审查完成"));
+        }
+    });
+
     connect(ui->buttonOpenRepoWelcome, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);
     connect(ui->buttonInitRepoWelcome, &QPushButton::clicked, this, &MainWindow::initRepository);
     connect(ui->buttonCloneRepoWelcome, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
