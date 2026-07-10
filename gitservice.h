@@ -116,6 +116,12 @@ public:
     // 检查是否存在未完成的合并（MERGE_HEAD 是否存在）。
     static bool isMergeInProgress(const QString &repoPath);
 
+    // 从远端拉取更新（git pull <remote> <branch>）。
+    // 不传参数时使用当前分支的上游跟踪。
+    static Result pullBranch(const QString &repoPath,
+                              const QString &remote = QString(),
+                              const QString &branch = QString());
+
     // 读取工作树全部文件状态（git status --porcelain=v1 --untracked-files=normal --ignored=no）。
     // 成功时 result.success == true，files 包含所有有状态的文件条目。
     // 若 directory 不是有效仓库，返回失败。

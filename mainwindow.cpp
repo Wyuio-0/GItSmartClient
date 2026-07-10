@@ -250,7 +250,7 @@ void MainWindow::setupConnections()
         }
         BranchDialog dialog(m_currentRepoPath, this);
         if (dialog.exec() == QDialog::Accepted) {
-            refreshFileTree();
+            onRefreshFileStatus();
             refreshStatusBar(QStringLiteral("已切换到分支"));
         }
     });
@@ -342,7 +342,159 @@ void MainWindow::setupConnections()
         onRefreshFileStatus();
     });
     connect(ui->actionPull, &QAction::triggered, this, [this]() {
-        refreshStatusBar(QStringLiteral("Pull 功能暂未接入"));
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this,
+                                     QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            refreshStatusBar(QStringLiteral("Pull：未打开仓库"));
+            return;
+        }
+
+        if (GitService::isMergeInProgress(m_currentRepoPath)) {
+            const QMessageBox::StandardButton reply = QMessageBox::question(
+                this,
+                QStringLiteral("存在未完成的合并"),
+                QStringLiteral("检测到当前存在未完成的合并操作。\n"
+                               "是否中止当前合并后再执行 Pull？"),
+                QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::No);
+            if (reply == QMessageBox::Yes) {
+                const GitService::Result abortResult = GitService::abortMerge(m_currentRepoPath);
+                if (!abortResult.success) {
+                    QMessageBox::warning(this,
+                                         QStringLiteral("中止合并失败"),
+                                         QStringLiteral("git merge --abort 执行失败：\n%1")
+                                             .arg(abortResult.standardError));
+                    refreshStatusBar(QStringLiteral("中止合并失败"));
+                    return;
+                }
+                QMessageBox::information(this,
+                                         QStringLiteral("已中止"),
+                                         QStringLiteral("已中止当前合并。"));
+                onRefreshFileStatus();
+            }
+            return;
+        }
+
+        const QString currentBranch = GitService::getCurrentBranch(m_currentRepoPath);
+        if (currentBranch.isEmpty()) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("无法拉取"),
+                                 QStringLiteral("当前不在任何分支上，无法执行 Pull。"));
+            return;
+        }
+
+        QVector<GitService::RemoteInfo> remotes;
+        QString errorHint;
+        const GitService::Result listResult = GitService::listRemotes(
+            m_currentRepoPath, &remotes, &errorHint);
+        if (!listResult.success || remotes.isEmpty()) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("没有远端仓库"),
+                                 QStringLiteral("当前仓库没有配置远端，无法执行 Pull。\n"
+                                                "请先通过 Remote 按钮添加远端仓库。"));
+            return;
+        }
+
+        QString remoteName;
+        QString remoteBranch;
+        const QString upstream = GitService::getCurrentUpstream(m_currentRepoPath);
+
+        if (!upstream.isEmpty()) {
+            const int slashIdx = upstream.indexOf(QLatin1Char('/'));
+            if (slashIdx > 0) {
+                remoteName = upstream.left(slashIdx);
+                remoteBranch = upstream.mid(slashIdx + 1);
+            }
+        }
+
+        if (remoteName.isEmpty()) {
+            QStringList remoteNames;
+            for (const auto &r : remotes) {
+                remoteNames.append(r.name);
+            }
+            bool ok = false;
+            const QString selected = QInputDialog::getItem(
+                this,
+                QStringLiteral("选择远端"),
+                QStringLiteral("当前分支未设置上游跟踪，请选择拉取源远端："),
+                remoteNames,
+                0,
+                false,
+                &ok);
+            if (!ok || selected.isEmpty()) {
+                refreshStatusBar(QStringLiteral("已取消 Pull"));
+                return;
+            }
+            remoteName = selected;
+            remoteBranch = currentBranch;
+        }
+
+        const QMessageBox::StandardButton reply = QMessageBox::question(
+            this,
+            QStringLiteral("确认拉取"),
+            QStringLiteral("确定要从「%1/%2」拉取更新到当前分支「%3」吗？")
+                .arg(remoteName, remoteBranch, currentBranch),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (reply != QMessageBox::Yes) {
+            refreshStatusBar(QStringLiteral("已取消 Pull"));
+            return;
+        }
+
+        refreshStatusBar(QStringLiteral("正在 Pull：%1/%2 ...").arg(remoteName, remoteBranch));
+
+        const GitService::Result result = GitService::pullBranch(
+            m_currentRepoPath, remoteName, remoteBranch);
+
+        if (!result.success) {
+            QString errorMsg = result.standardError.trimmed();
+            if (errorMsg.isEmpty()) {
+                errorMsg = result.standardOutput.trimmed();
+            }
+
+            if (errorMsg.contains(QStringLiteral("CONFLICT"), Qt::CaseInsensitive)
+                || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
+                QMessageBox::warning(this,
+                                     QStringLiteral("拉取产生冲突"),
+                                     QStringLiteral("从「%1/%2」拉取时产生了冲突，请手动解决冲突后再提交。\n\n"
+                                                    "冲突详情：\n%3")
+                                         .arg(remoteName, remoteBranch, errorMsg));
+                refreshStatusBar(QStringLiteral("Pull 冲突：%1/%2").arg(remoteName, remoteBranch));
+                onRefreshFileStatus();
+                return;
+            }
+
+            if (errorMsg.contains(QStringLiteral("would be overwritten by merge"), Qt::CaseInsensitive)
+                || errorMsg.contains(QStringLiteral("Your local changes"), Qt::CaseInsensitive)) {
+                QMessageBox::warning(this,
+                                     QStringLiteral("本地有未提交的改动"),
+                                     QStringLiteral("检测到本地有未提交的改动，拉取可能会覆盖这些改动。\n\n"
+                                                    "建议：先提交或暂存（stash）本地改动后再执行 Pull。\n\n"
+                                                    "错误详情：\n%1")
+                                         .arg(errorMsg));
+                refreshStatusBar(QStringLiteral("Pull 失败：本地有未提交改动"));
+                return;
+            }
+
+            QMessageBox::warning(this,
+                                 QStringLiteral("拉取失败"),
+                                 QStringLiteral("git pull 执行失败：\n%1").arg(errorMsg));
+            refreshStatusBar(QStringLiteral("Pull 失败：%1/%2").arg(remoteName, remoteBranch));
+            return;
+        }
+
+        QString outputMsg = result.standardOutput.trimmed();
+        if (outputMsg.isEmpty()) {
+            outputMsg = QStringLiteral("已更新到最新。");
+        }
+
+        QMessageBox::information(this,
+                                 QStringLiteral("拉取成功"),
+                                 QStringLiteral("已成功从「%1/%2」拉取更新。\n\n%3")
+                                     .arg(remoteName, remoteBranch, outputMsg));
+        refreshStatusBar(QStringLiteral("已 Pull：%1/%2").arg(remoteName, remoteBranch));
+        onRefreshFileStatus();
     });
     connect(ui->actionAiSettings, &QAction::triggered, this, [this]() {
         AiSettingsDialog dialog(this);

@@ -671,3 +671,27 @@ bool GitService::isMergeInProgress(const QString &repoPath)
         3000);
     return result.success;
 }
+
+GitService::Result GitService::pullBranch(const QString &repoPath,
+                                           const QString &remote,
+                                           const QString &branch)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    QStringList args;
+    args << QStringLiteral("pull") << QStringLiteral("--no-edit");
+
+    if (!remote.trimmed().isEmpty()) {
+        args << remote.trimmed();
+        if (!branch.trimmed().isEmpty()) {
+            args << branch.trimmed();
+        }
+    }
+
+    return runGitCommand(repoPath, args, 120000);
+}
