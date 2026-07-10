@@ -1,5 +1,5 @@
-QT       += core gui network
 
+QT       += core gui network
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
@@ -14,11 +14,14 @@ SOURCES += \
     ai_settings_dialog.cpp \
     branch_dialog.cpp \
     clone_dialog.cpp \
+    deco_bg.cpp \
     gitservice.cpp \
     help_dialog.cpp \
+    lightbutton.cpp \
     main.cpp \
     mainwindow.cpp \
     merge_dialog.cpp \
+    navbutton.cpp \
     preferences_dialog.cpp \
     remote_dialog.cpp
 
@@ -27,10 +30,13 @@ HEADERS += \
     ai_settings_dialog.h \
     branch_dialog.h \
     clone_dialog.h \
+    deco_bg.h \
     gitservice.h \
     help_dialog.h \
+    lightbutton.h \
     mainwindow.h \
     merge_dialog.h \
+    navbutton.h \
     preferences_dialog.h \
     remote_dialog.h
 

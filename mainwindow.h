@@ -2,14 +2,23 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QVector>
 
 #include "gitservice.h"
 
 class QAction;
 class QLabel;
+class QListWidget;
+class QListWidgetItem;
+class QPlainTextEdit;
+class QProgressBar;
 class QPushButton;
 class QTimer;
 class QTreeWidgetItem;
+class QWindow;
+class DecoBg;
+class LightButton;
+class NavButton;
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -26,40 +35,124 @@ public:
     ~MainWindow();
 
 private:
+    // ── My UI types ──
+    enum class FileState {
+        Modified,
+        Untracked,
+        Clean
+    };
+
+    struct FileEntry {
+        QString name;
+        FileState state;
+        bool selectable;
+        bool selected;
+        QString preview;
+    };
+
+    // ── My UI setup ──
+    void setupPrototypeData();
+    void setupCustomToolbar();
+    void setupLightIndicator();
+    void setupWelcomeContent();
+    void setupWorkspaceHeader();
+    void setupDecoBackground();
+    void populateHistoryView();
+    void switchToWelcomeState();
+    void switchToRepositoryState(const QString &repoPath, const QString &branchName);
+    void showHistoryView();
+    void showFilePreview(const QString &fileName);
+    void refreshFileList();
+    void refreshCommitPanelState();
+    void openBranchDialog();
+    void openAiSettingsDialog();
+    void openPreferencesDialog();
+    void openHelpDialog();
+    void openRemoteMenu();
+    void refreshWorkspaceStatusPrototype();
+    void addRemotePrototype();
+    void removeRemotePrototype();
+    bool bindRemoteBranchPrototype();
+    bool ensureRemoteBranchBinding();
+    void toggleFileSelection(QListWidgetItem *item);
+    QIcon makeStatusIcon(FileState state, bool selected) const;
+    QIcon makeGitStatusIcon(const GitService::FileStatus &status) const;
+    void refreshHistoryView();
+    QString formatFileEntryText(const FileEntry &entry) const;
+    int findFileIndexByName(const QString &fileName) const;
+    int selectedModifiedCount() const;
+    int changedFileCount() const;
+
+    // ── Teammate's Git methods ──
     void setupConnections();
     void setupStatusBar();
-    void refreshFileTree();
     void refreshStatusBar(const QString &operationState = QString());
     void openRepositoryPrototype();
-    void initRepository();
     void cloneRepositoryPrototype();
+    void initRepository();
+    void refreshFileTree();
     void onRefreshFileStatus();
     void onCommit();
+    void onApplicationFocusChanged(QWindow *focusWindow);
     void onTreeItemClicked(QTreeWidgetItem *item);
     void onTreeItemContextMenuRequested(const QPoint &pos);
-    void onCloseDiffView();
-    // 应用焦点回到窗口时触发一次刷新（仅事件驱动，不使用轮询）。
-    void onApplicationFocusChanged(QWindow *focusWindow);
-    QString describeStatus(const GitService::FileStatus &status) const;
-    QString summarizeAggregatedStatus(const QVector<GitService::FileStatus> &statuses) const;
+    void onCommitDoubleClicked(QTreeWidgetItem *item);
+    void onStashAction();
+    void saveRecentRepo(const QString &path);
+    void loadRecentRepos();
+    void refreshGraphView();
+    void showBusyIndicator(const QString &message);
+    void hideBusyIndicator();
     bool isChangedOnlyFilter() const;
     QString searchKeyword() const;
+    QString describeStatus(const GitService::FileStatus &status) const;
+    QString summarizeAggregatedStatus(const QVector<GitService::FileStatus> &statuses) const;
+
+    // ── merge2.0: Diff preview + commit history ──
+    void onCloseDiffView();
     void showFileDiff(const QString &filePath);
     QString formatDiffAsHtml(const QString &diffText) const;
     void loadCommitHistory();
     void onRefreshHistory();
 
+    // ── Shared members ──
     Ui::MainWindow *ui;
+    QString m_currentBranch;
     QString m_currentRepoPath;
-    QVector<GitService::FileStatus> m_cachedStatus;
     QString m_operationState;
-    QString m_boundRemoteBranch;
-    bool m_hasUpstreamBinding;
     QAction *m_remoteAction;
     QPushButton *m_refreshButton;
-    QTimer *m_debounceTimer;
     QLabel *m_repoLabel;
     QLabel *m_statsLabel;
     QLabel *m_operationLabel;
+
+    // ── My UI members ──
+    QList<FileEntry> m_files;
+    QString m_boundRemoteBranch;
+    QStringList m_remoteNames;
+    QStringList m_remoteBranches;
+    bool m_hasUpstreamBinding;
+    NavButton *m_navBtnBranch;
+    NavButton *m_navBtnPush;
+    NavButton *m_navBtnFetch;
+    NavButton *m_navBtnPull;
+    NavButton *m_navBtnRemote;
+    LightButton *m_lightIndicator;
+    LightButton *m_welcomeLight;
+    DecoBg *m_decoBg;
+    QWidget *m_workspaceHeader;
+    QLabel *m_headerBranchBadge;
+    QLabel *m_headerRepoPath;
+    QLabel *m_headerStats;
+    QLabel *m_branchLabel;
+
+    // ── Teammate's members ──
+    QTimer *m_debounceTimer;
+    QVector<GitService::FileStatus> m_cachedStatus;
+
+    // ── Recent repos & graph ──
+    QListWidget *m_recentRepoList;
+    QPlainTextEdit *m_graphView;
+    QProgressBar *m_progressBar;
 };
 #endif // MAINWINDOW_H

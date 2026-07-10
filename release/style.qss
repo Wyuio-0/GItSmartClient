@@ -1,0 +1,715 @@
+/* ============================================
+   Git 智能客户端 — Say Briefly 涂鸦风格主题
+   基于 DESIGN.md 设计系统
+   ============================================ */
+
+/* ===== 全局 ===== */
+QMainWindow {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #fefaf5, stop:0.4 #fffdf7, stop:0.7 #fdf7ef, stop:1 #fefaf5);
+}
+
+QWidget {
+    background-color: #fefaf5;
+    color: #1a3300;
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+}
+
+/* 页面容器透明 — 让背景装饰层透出 */
+#pageWelcome, #pageWorkspace {
+    background: transparent;
+}
+
+/* ===== 菜单栏 ===== */
+QMenuBar {
+    background-color: #fcfaf5;
+    border-bottom: 1px solid #b6b6b6;
+    padding: 4px 8px;
+    font-size: 14px;
+    min-height: 36px;
+}
+
+QMenuBar::item {
+    padding: 6px 14px;
+    border-radius: 6px;
+}
+
+QMenuBar::item:selected {
+    background-color: #d5f5c2;
+}
+
+QMenu {
+    background-color: #fcfaf5;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+    padding: 8px;
+}
+
+QMenu::item {
+    padding: 8px 28px;
+    border-radius: 6px;
+}
+
+QMenu::item:selected {
+    background-color: #ffe95c;
+}
+
+/* ===== 工具栏 ===== */
+QToolBar {
+    background-color: #fcfaf5;
+    border: 1px solid #b6b6b6;
+    border-radius: 16px;
+    padding: 6px 12px;
+    margin: 8px 12px;
+    spacing: 8px;
+}
+
+QToolBar QToolButton {
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: #1a3300;
+    padding: 6px 14px;
+    border-radius: 6px;
+    min-height: 28px;
+}
+
+QToolBar QToolButton:hover {
+    background-color: #ffe95c;
+}
+
+QToolBar QToolButton:pressed {
+    background-color: #d5f5c2;
+}
+
+/* ===== 主按钮（Commit / AI生成）===== */
+#buttonCommit {
+    background-color: #1a3300;
+    color: #fcfaf5;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 24px;
+    border: none;
+    border-radius: 6px;
+}
+
+#buttonCommit:hover {
+    background-color: #2d4f00;
+}
+
+#buttonCommit:pressed {
+    background-color: #0f1e00;
+}
+
+#buttonCommit:disabled {
+    background-color: #b6b6b6;
+    color: #e0e0e0;
+}
+
+/* ===== AI 生成按钮（薄荷绿便签风格）===== */
+#buttonGenerateMessage {
+    background-color: #d5f5c2;
+    color: #1a3300;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 20px;
+    border: 1px solid #1a3300;
+    border-radius: 6px;
+}
+
+#buttonGenerateMessage:hover {
+    background-color: #c2e8a8;
+}
+
+#buttonGenerateMessage:disabled {
+    background-color: #f1f1f1;
+    color: #b6b6b6;
+    border-color: #b6b6b6;
+}
+
+/* ===== 欢迎页按钮 ===== */
+#buttonOpenRepoWelcome {
+    background-color: #1a3300;
+    color: #fcfaf5;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 12px 28px;
+    border: none;
+    border-radius: 6px;
+}
+
+#buttonOpenRepoWelcome:hover {
+    background-color: #2d4f00;
+}
+
+#buttonCloneRepoWelcome {
+    background-color: #a8e5e5;
+    color: #1a3300;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 12px 28px;
+    border: 1px solid #1a3300;
+    border-radius: 6px;
+}
+
+#buttonCloneRepoWelcome:hover {
+    background-color: #8dd5d5;
+}
+
+/* ===== 关闭预览按钮（粉色便签）===== */
+#buttonClosePreview {
+    background-color: #f6d0ff;
+    color: #1a3300;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 12px;
+    border: 1px solid #1a3300;
+    border-radius: 6px;
+}
+
+#buttonClosePreview:hover {
+    background-color: #eeb8f8;
+}
+
+/* ===== 通用按钮 ===== */
+QPushButton {
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 13px;
+    padding: 6px 16px;
+    border: 1px solid #b6b6b6;
+    border-radius: 6px;
+    background-color: #fcfaf5;
+    color: #1a3300;
+}
+
+QPushButton:hover {
+    background-color: #ffe95c;
+    border-color: #1a3300;
+}
+
+QPushButton:pressed {
+    background-color: #d5f5c2;
+}
+
+/* ===== 输入框 ===== */
+QLineEdit {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 14px;
+}
+
+QLineEdit:focus {
+    border-color: #1a3300;
+    border-width: 2px;
+    padding: 7px 11px;
+}
+
+QLineEdit:disabled {
+    background-color: #f8f6f0;
+    color: #b6b6b6;
+}
+
+/* ===== 多行文本 ===== */
+QTextEdit, QPlainTextEdit {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+    padding: 12px;
+    font-family: 'Roboto Mono', 'Consolas', 'Courier New', monospace;
+    font-size: 13px;
+}
+
+QPlainTextEdit:focus {
+    border-color: #1a3300;
+    border-width: 2px;
+    padding: 11px;
+}
+
+/* ===== 列表控件（文件列表）===== */
+QListWidget {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+    padding: 4px;
+    outline: none;
+}
+
+QListWidget::item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    margin: 2px 4px;
+}
+
+QListWidget::item:selected {
+    background-color: #ffe95c;
+    color: #1a3300;
+}
+
+QListWidget::item:hover {
+    background-color: #d5f5c2;
+}
+
+/* ===== 树控件（提交历史）===== */
+QTreeWidget {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+    padding: 4px;
+    outline: none;
+    alternate-background-color: #faf7f0;
+}
+
+QTreeWidget::item {
+    padding: 6px 8px;
+    border-radius: 6px;
+}
+
+QTreeWidget::item:selected {
+    background-color: #ffe95c;
+    color: #1a3300;
+}
+
+QTreeWidget::item:hover {
+    background-color: #d5f5c2;
+}
+
+QHeaderView::section {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: none;
+    border-bottom: 1px solid #b6b6b6;
+    padding: 8px 10px;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* ===== 分组框（卡片容器）===== */
+QGroupBox {
+    background-color: #fcfaf5;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+    margin-top: 12px;
+    padding-top: 20px;
+    padding: 12px;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1a3300;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 14px;
+    padding: 0 8px;
+}
+
+/* ===== 复选框 ===== */
+QCheckBox {
+    color: #1a3300;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 13px;
+    spacing: 8px;
+}
+
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #b6b6b6;
+    border-radius: 4px;
+    background-color: #fcfaf5;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #1a3300;
+    border-color: #1a3300;
+}
+
+QCheckBox::indicator:hover {
+    border-color: #1a3300;
+}
+
+/* ===== 下拉框 ===== */
+QComboBox {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    font-size: 13px;
+}
+
+QComboBox:hover {
+    border-color: #1a3300;
+}
+
+QComboBox::drop-down {
+    border: none;
+    padding-right: 8px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+    selection-background-color: #ffe95c;
+    selection-color: #1a3300;
+}
+
+/* ===== 分割器 ===== */
+QSplitter::handle {
+    width: 4px;
+    background-color: #b6b6b6;
+    border-radius: 2px;
+}
+
+QSplitter::handle:hover {
+    background-color: #1a3300;
+}
+
+/* ===== 滚动条 ===== */
+QScrollBar:vertical {
+    width: 8px;
+    background: transparent;
+    border: none;
+    margin: 4px 0;
+}
+
+QScrollBar::handle:vertical {
+    background: #b6b6b6;
+    border-radius: 4px;
+    min-height: 30px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #1a3300;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+QScrollBar:horizontal {
+    height: 8px;
+    background: transparent;
+    border: none;
+    margin: 0 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #b6b6b6;
+    border-radius: 4px;
+    min-width: 30px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: #1a3300;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0;
+}
+
+/* ===== 状态栏 ===== */
+QStatusBar {
+    background-color: #fcfaf5;
+    border-top: 1px solid #b6b6b6;
+    padding: 4px 8px;
+    color: #1a3300;
+    font-size: 12px;
+}
+
+/* ===== 标签 ===== */
+QLabel {
+    color: #1a3300;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+}
+
+#labelWelcomeTitle {
+    font-size: 28px;
+    font-weight: 700;
+    color: #1a3300;
+}
+
+#labelWelcomeMainTitle {
+    font-size: 42px;
+    font-weight: 800;
+    color: #1a3300;
+    background: transparent;
+    border: none;
+}
+
+#labelWelcomeSubTitle {
+    font-size: 20px;
+    color: #b6b6b6;
+    background: transparent;
+    border: none;
+}
+
+#labelWelcomeHint, #labelWelcomeMenuHint {
+    color: #b6b6b6;
+    font-size: 14px;
+}
+
+#frameFeatureCard {
+    background-color: #fcfaf5;
+    border: 1px solid #b6b6b6;
+    border-radius: 16px;
+}
+
+#frameFeatureCard:hover {
+    border-color: #1a3300;
+    background-color: #fffef8;
+}
+
+#widgetWorkspaceHeader {
+    background-color: #faf7f0;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+}
+
+#labelHeaderBranch {
+    background-color: #d5f5c2;
+    color: #1a3300;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border: 1px solid #1a3300;
+    border-radius: 6px;
+}
+
+#labelHistoryTitle, #labelPreviewTitle {
+    font-size: 18px;
+    font-weight: 700;
+    color: #1a3300;
+}
+
+#labelUncommittedCount {
+    color: #cb5521;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+/* ===== 对话框 ===== */
+QDialog {
+    background-color: #fcfaf5;
+}
+
+/* ===== 提示框 ===== */
+QMessageBox {
+    background-color: #fcfaf5;
+}
+
+/* ===== 框架卡片 ===== */
+QFrame#frameWelcomeCard {
+    border: 1px solid #b6b6b6;
+    border-radius: 16px;
+    background-color: #fcfaf5;
+}
+
+QFrame#frameCommitBar {
+    border-top: 1px solid #b6b6b6;
+    background-color: #fcfaf5;
+}
+
+/* ============================================
+   精修控件 — 涂鸦主题增强
+   ============================================ */
+
+/* ===== iOS 风格滑动开关 ===== */
+QCheckBox#checkChangedOnly::indicator {
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    border: 2px solid #b6b6b6;
+    background-color: #e8e4db;
+}
+
+QCheckBox#checkChangedOnly::indicator:checked {
+    background-color: #d5f5c2;
+    border-color: #1a3300;
+}
+
+QCheckBox#checkChangedOnly::indicator:hover {
+    border-color: #1a3300;
+}
+
+QCheckBox#checkChangedOnly {
+    spacing: 10px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* ===== 文件列表项 — 便签卡片风格 ===== */
+QListWidget::item {
+    padding: 10px 12px;
+    margin: 3px 6px;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    border-radius: 8px;
+}
+
+QListWidget::item:alternate {
+    background-color: #faf7f0;
+}
+
+QListWidget::item:hover {
+    border: 1px solid #b6b6b6;
+    border-left: 3px solid #ffe95c;
+    background-color: #fefcf8;
+}
+
+QListWidget::item:selected {
+    border: 1px solid #1a3300;
+    border-left: 3px solid #1a3300;
+    background-color: #fff9e0;
+    color: #1a3300;
+}
+
+/* ===== 提交输入框 — 强调边框 ===== */
+#editCommitMessage {
+    border: 2px dashed #b6b6b6;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+}
+
+#editCommitMessage:focus {
+    border: 2px solid #1a3300;
+    border-radius: 12px;
+}
+
+#editCommitMessage:disabled {
+    border: 2px dashed #e0ddd6;
+    background-color: #f8f6f0;
+}
+
+/* ===== 进度条 — 黄绿条纹手工感 ===== */
+QProgressBar {
+    background-color: #fcfaf5;
+    border: 1px solid #b6b6b6;
+    border-radius: 10px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: #1a3300;
+    height: 20px;
+}
+
+QProgressBar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #d5f5c2, stop:0.5 #ffe95c, stop:1 #d5f5c2);
+    border-radius: 9px;
+}
+
+/* ===== 微调框 — 设置页用 ===== */
+QSpinBox {
+    background-color: #fcfaf5;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+QSpinBox:focus {
+    border-color: #1a3300;
+}
+
+QSpinBox::up-button {
+    border-left: 1px solid #b6b6b6;
+    border-bottom: 1px solid #b6b6b6;
+    border-top-right-radius: 5px;
+    background-color: #fcfaf5;
+}
+
+QSpinBox::down-button {
+    border-left: 1px solid #b6b6b6;
+    border-bottom-right-radius: 5px;
+    background-color: #fcfaf5;
+}
+
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+    background-color: #ffe95c;
+}
+
+QSpinBox::up-arrow {
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid #1a3300;
+}
+
+QSpinBox::down-arrow {
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid #1a3300;
+}
+
+/* ===== 标签页 — 如果以后用到 ===== */
+QTabWidget::pane {
+    background-color: #fcfaf5;
+    border: 1px solid #b6b6b6;
+    border-radius: 12px;
+    top: -1px;
+}
+
+QTabBar::tab {
+    background-color: #f8f6f0;
+    color: #1a3300;
+    border: 1px solid #b6b6b6;
+    border-bottom: none;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    padding: 8px 20px;
+    margin-right: 4px;
+    font-weight: 500;
+}
+
+QTabBar::tab:selected {
+    background-color: #ffe95c;
+    border-bottom: 2px solid #ffe95c;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #d5f5c2;
+}
+
+/* ===== 工具提示 ===== */
+QToolTip {
+    background-color: #ffe95c;
+    color: #1a3300;
+    border: 1px solid #1a3300;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+/* ===== 输入弹窗 ===== */
+QInputDialog {
+    background-color: #fcfaf5;
+}
+
+QInputDialog QLineEdit {
+    border: 2px solid #1a3300;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 14px;
+}

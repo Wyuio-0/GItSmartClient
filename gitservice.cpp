@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTimer>
 
 namespace {
 
@@ -156,6 +157,42 @@ GitService::Result GitService::runGitCommand(const QString &workingDirectory,
     result.standardOutput = QString::fromUtf8(process.readAllStandardOutput());
     result.standardError = QString::fromUtf8(process.readAllStandardError());
     return result;
+}
+
+QProcess *GitService::runGitCommandAsync(const QString &workingDirectory,
+                                          const QStringList &arguments,
+                                          QObject *parent,
+                                          int timeoutMs)
+{
+    auto *proc = new QProcess(parent);
+    const QString executable = findGitExecutable();
+    if (executable.isEmpty()) {
+        // Emit error later (async) so caller can handle it uniformly
+        QTimer::singleShot(0, parent, [proc]() {
+            proc->setProperty("gitError", QStringLiteral("未在系统路径中检测到 git 可执行文件。"));
+            emit proc->errorOccurred(QProcess::FailedToStart);
+        });
+        return proc;
+    }
+
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("LANG"), QStringLiteral("en_US.UTF-8"));
+    env.insert(QStringLiteral("LC_ALL"), QStringLiteral("en_US.UTF-8"));
+    proc->setProcessEnvironment(env);
+
+    if (!workingDirectory.isEmpty()) {
+        proc->setWorkingDirectory(workingDirectory);
+    }
+
+    // Auto-kill after timeout
+    QTimer::singleShot(timeoutMs, proc, [proc]() {
+        if (proc->state() != QProcess::NotRunning) {
+            proc->kill();
+        }
+    });
+
+    proc->start(executable, arguments);
+    return proc;
 }
 
 GitService::Result GitService::initRepository(const QString &directory)
@@ -704,6 +741,57 @@ GitService::Result GitService::pullBranch(const QString &repoPath,
 
     return runGitCommand(repoPath, args, 120000);
 }
+
+// ── Stash 操作 ──
+
+GitService::Result GitService::stashPush(const QString &repoPath, const QString &message)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    QStringList args;
+    args << QStringLiteral("stash") << QStringLiteral("push");
+    if (!message.trimmed().isEmpty()) {
+        args << QStringLiteral("-m") << message.trimmed();
+    }
+    return runGitCommand(repoPath, args);
+}
+
+GitService::Result GitService::stashPop(const QString &repoPath)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    return runGitCommand(repoPath,
+                         QStringList{QStringLiteral("stash"), QStringLiteral("pop")});
+}
+
+GitService::Result GitService::stashList(const QString &repoPath, QStringList *stashes)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    const Result r = runGitCommand(repoPath,
+                                    QStringList{QStringLiteral("stash"), QStringLiteral("list")});
+    if (stashes != nullptr && r.success) {
+        *stashes = r.standardOutput.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    }
+    return r;
+}
+
+// ── 文件 Diff & 提交历史 ──
 
 GitService::Result GitService::getFileDiff(const QString &repoPath,
                                             const QString &filePath,

@@ -5,6 +5,8 @@
 #include <QString>
 #include <QVector>
 
+class QProcess;
+
 class GitService
 {
 public:
@@ -25,9 +27,18 @@ public:
 
     static bool isGitAvailable();
     static bool isInsideGitRepository(const QString &directory);
+
+    // 同步执行 git 命令，返回执行结果。
     static Result runGitCommand(const QString &workingDirectory,
                               const QStringList &arguments,
                               int timeoutMs = 30000);
+
+    // 异步执行 git 命令：返回 QProcess 指针，调用方连接 finished 信号后自行读取输出。
+    // 超时时间过后自动终止进程。parent 控制进程的生命周期。
+    static QProcess *runGitCommandAsync(const QString &workingDirectory,
+                                        const QStringList &arguments,
+                                        QObject *parent = nullptr,
+                                        int timeoutMs = 120000);
 
     Result initRepository(const QString &directory);
     Result initBareRepository(const QString &directory);
@@ -121,6 +132,17 @@ public:
     static Result pullBranch(const QString &repoPath,
                               const QString &remote = QString(),
                               const QString &branch = QString());
+
+    // ── Stash 操作 ──
+    // 暂存当前工作区修改（git stash push）。
+    // message 为空时使用自动生成的消息。
+    static Result stashPush(const QString &repoPath, const QString &message = QString());
+
+    // 弹出最近一次 stash（git stash pop）。
+    static Result stashPop(const QString &repoPath);
+
+    // 列出所有 stash（git stash list），每行一条。
+    static Result stashList(const QString &repoPath, QStringList *stashes);
 
     // 获取指定文件的 diff 内容（git diff -- <file>）。
     // 对于已暂存的文件，使用 --cached 参数。

@@ -13,7 +13,9 @@ class MergeDialog;
 QT_END_NAMESPACE
 
 class QTableWidgetItem;
+class QListWidget;
 class QTreeWidgetItem;
+class QDialogButtonBox;
 
 class MergeDialog : public QDialog
 {
@@ -33,7 +35,10 @@ private slots:
     void onRemoteTreeDoubleClicked(QTreeWidgetItem *item);
 
 private:
+    QListWidget *m_branchList;
+    QDialogButtonBox *m_buttonBox;
     void refreshLocalBranches();
+    void refreshBranchList();
     void refreshRemoteBranches();
     void applyLocalFilter();
     void applyRemoteFilter();
