@@ -17,6 +17,31 @@ set(PROJECT_SOURCES
         mainwindow.cpp
         mainwindow.h
         mainwindow.ui
+        ai_helper.cpp
+        ai_helper.h
+        ai_settings_dialog.cpp
+        ai_settings_dialog.h
+        ai_settings_dialog.ui
+        branch_dialog.cpp
+        branch_dialog.h
+        branch_dialog.ui
+        clone_dialog.cpp
+        clone_dialog.h
+        clone_dialog.ui
+        gitservice.cpp
+        gitservice.h
+        help_dialog.cpp
+        help_dialog.h
+        help_dialog.ui
+        merge_dialog.cpp
+        merge_dialog.h
+        merge_dialog.ui
+        preferences_dialog.cpp
+        preferences_dialog.h
+        preferences_dialog.ui
+        remote_dialog.cpp
+        remote_dialog.h
+        remote_dialog.ui
 )
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
