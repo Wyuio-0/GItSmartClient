@@ -30,12 +30,12 @@ NavButton::NavButton(QWidget *parent) : QPushButton(parent)
     linePosition = LinePosition_Left;
     lineColor = QColor(0, 187, 158);
 
-    normalBgColor = QColor(230, 230, 230);
-    hoverBgColor = QColor(130, 130, 130);
-    checkBgColor = QColor(80, 80, 80);
-    normalTextColor = QColor(100, 100, 100);
-    hoverTextColor = QColor(255, 255, 255);
-    checkTextColor = QColor(255, 255, 255);
+    normalBgColor = QColor(0xf8, 0xf2, 0xe6);
+    hoverBgColor = QColor(0xff, 0xe9, 0x5c);
+    checkBgColor = QColor(0x1a, 0x33, 0x00);
+    normalTextColor = QColor(0x1a, 0x33, 0x00);
+    hoverTextColor = QColor(0x1a, 0x33, 0x00);
+    checkTextColor = QColor(0xfc, 0xfa, 0xf5);
 
     normalBgBrush = Qt::NoBrush;
     hoverBgBrush = Qt::NoBrush;
@@ -95,7 +95,17 @@ void NavButton::drawBg(QPainter *painter)
         bgRect = QRect(0, 0, width, height - lineSpace);
     }
 
-    //如果画刷存在则取画刷
+    // 内缩一点，给阴影留空间
+    QRect fillRect = bgRect.adjusted(1, 1, -1, -3);
+    constexpr int kRadius = 8;
+
+    // 绘制底部柔和投影
+    painter->save();
+    painter->setBrush(QColor(0, 0, 0, 25));
+    painter->drawRoundedRect(fillRect.translated(0, 2), kRadius, kRadius);
+    painter->restore();
+
+    // 选择当前状态下的画刷 / 颜色
     QBrush bgBrush;
     if (isChecked()) {
         bgBrush = checkBgBrush;
@@ -108,7 +118,6 @@ void NavButton::drawBg(QPainter *painter)
     if (bgBrush != Qt::NoBrush) {
         painter->setBrush(bgBrush);
     } else {
-        //根据当前状态选择对应颜色
         QColor bgColor;
         if (isChecked()) {
             bgColor = checkBgColor;
@@ -117,11 +126,10 @@ void NavButton::drawBg(QPainter *painter)
         } else {
             bgColor = normalBgColor;
         }
-
         painter->setBrush(bgColor);
     }
 
-    painter->drawRect(bgRect);
+    painter->drawRoundedRect(fillRect, kRadius, kRadius);
 
     painter->restore();
 }

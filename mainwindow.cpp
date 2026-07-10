@@ -31,6 +31,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
+#include <QPlainTextEdit>
 #include <QPoint>
 #include <QProgressBar>
 #include <QPushButton>
@@ -38,6 +39,7 @@
 #include <QSettings>
 #include <QStringList>
 #include <QTimer>
+#include <QVBoxLayout>
 #include <QTreeWidgetItem>
 #include <QTreeWidget>
 #include <QWindow>
@@ -1940,10 +1942,12 @@ void MainWindow::setupCustomToolbar()
     // We keep the QActions for menu items, but replace toolbar buttons.
     ui->toolBarMain->clear();
 
-    // ── Branch button ──
+    // ── Branch button (teal line) ──
     m_navBtnBranch = new NavButton(this);
     m_navBtnBranch->setText(QStringLiteral("Branch"));
     m_navBtnBranch->setMinimumHeight(32);
+    m_navBtnBranch->setLineColor(QColor(0x00, 0xbb, 0x9e));
+    m_navBtnBranch->setShowTriangle(true);
     connect(m_navBtnBranch, &QPushButton::clicked, this, [this]() {
         if (m_currentRepoPath.isEmpty()) {
             QMessageBox::information(this,
@@ -1958,37 +1962,45 @@ void MainWindow::setupCustomToolbar()
     });
     ui->toolBarMain->addWidget(m_navBtnBranch);
 
-    // ── Push button ──
+    // ── Push button (coral line) ──
     m_navBtnPush = new NavButton(this);
     m_navBtnPush->setText(QStringLiteral("Push"));
     m_navBtnPush->setMinimumHeight(32);
+    m_navBtnPush->setLineColor(QColor(0xe8, 0x73, 0x4a));
+    m_navBtnPush->setShowTriangle(true);
     connect(m_navBtnPush, &QPushButton::clicked, this, [this]() {
         ui->actionPush->trigger();
     });
     ui->toolBarMain->addWidget(m_navBtnPush);
 
-    // ── Fetch button ──
+    // ── Fetch button (blue line) ──
     m_navBtnFetch = new NavButton(this);
     m_navBtnFetch->setText(QStringLiteral("Fetch"));
     m_navBtnFetch->setMinimumHeight(32);
+    m_navBtnFetch->setLineColor(QColor(0x5b, 0x9b, 0xd5));
+    m_navBtnFetch->setShowTriangle(true);
     connect(m_navBtnFetch, &QPushButton::clicked, this, [this]() {
         ui->actionFetch->trigger();
     });
     ui->toolBarMain->addWidget(m_navBtnFetch);
 
-    // ── Merge button ──
+    // ── Merge button (purple line) ──
     m_navBtnPull = new NavButton(this);  // reusing m_navBtnPull for merge position
     m_navBtnPull->setText(QStringLiteral("Merge"));
     m_navBtnPull->setMinimumHeight(32);
+    m_navBtnPull->setLineColor(QColor(0x9b, 0x59, 0xb6));
+    m_navBtnPull->setShowTriangle(true);
     connect(m_navBtnPull, &QPushButton::clicked, this, [this]() {
         ui->actionMerge->trigger();
     });
     ui->toolBarMain->addWidget(m_navBtnPull);
 
-    // ── Pull button ──
+    // ── Pull button (orange line) ──
     m_navBtnRemote = new NavButton(this);  // reusing m_navBtnRemote for pull position
     m_navBtnRemote->setText(QStringLiteral("Pull"));
     m_navBtnRemote->setMinimumHeight(32);
+    m_navBtnRemote->setLineColor(QColor(0xf0, 0xa0, 0x60));
+    m_navBtnRemote->setShowTriangle(true);
     connect(m_navBtnRemote, &QPushButton::clicked, this, [this]() {
         ui->actionPull->trigger();
     });
