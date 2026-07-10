@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
+#include "ai_helper.h"
 #include "ai_settings_dialog.h"
 #include "branch_dialog.h"
 #include "clone_dialog.h"
@@ -73,6 +74,7 @@ MainWindow::MainWindow(QWidget *parent)
     , m_debounceTimer(nullptr)
     , m_recentRepoList(nullptr)
     , m_graphView(nullptr)
+    , m_progressBar(nullptr)
 {
     ui->setupUi(this);
     resize(1280, 820);
@@ -556,7 +558,11 @@ void MainWindow::setupConnections()
     });
     connect(ui->actionAiSettings, &QAction::triggered, this, [this]() {
         AiSettingsDialog dialog(this);
-        dialog.exec();
+        if (dialog.exec() == QDialog::Accepted) {
+            saveAIConfig(dialog.apiUrl(), dialog.apiKey(),
+                         dialog.modelName(), dialog.timeout());
+            refreshStatusBar(QStringLiteral("AI 设置已保存"));
+        }
     });
     connect(ui->actionPreferences, &QAction::triggered, this, [this]() {
         PreferencesDialog dialog(this);
@@ -571,6 +577,137 @@ void MainWindow::setupConnections()
                            QStringLiteral("关于 Git 智能客户端"),
                            QStringLiteral("Git 智能客户端：基于 git 命令行的简易仓库浏览工具。"));
     });
+    // ── AI 生成提交信息 ──
+    connect(ui->buttonGenerateMessage, &QPushButton::clicked, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            refreshStatusBar(QStringLiteral("请先打开仓库"));
+            return;
+        }
+
+        // 收集变更文件及其 diff
+        QStringList changedFiles;
+        QStringList fileDiffs;
+        for (const GitService::FileStatus &s : m_cachedStatus) {
+            if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
+                continue;
+            if (s.xStatus.isSpace() && s.yStatus.isSpace())
+                continue;
+            changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
+            QString diff = getFileDiff(m_currentRepoPath, s.path);
+            if (!diff.isEmpty())
+                fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
+        }
+
+        if (changedFiles.isEmpty()) {
+            refreshStatusBar(QStringLiteral("没有变更文件，无需生成提交信息"));
+            return;
+        }
+
+        QString apiUrl = getAIApiUrl();
+        QString apiKey = getAIApiKey();
+        QString model  = getAIModel();
+
+        if (apiUrl.isEmpty() || apiKey.isEmpty()) {
+            QMessageBox::information(this,
+                QStringLiteral("AI 未配置"),
+                QStringLiteral("请先在 文件 → AI 设置 中填写 API 信息并保存。"));
+            return;
+        }
+
+        QString prompt = QStringLiteral(
+            "你是一个 Git 提交信息生成助手。\n"
+            "根据以下文件变更内容，生成一条符合 Conventional Commits 规范的提交信息。\n"
+            "格式: <type>(<scope>): <description>\n"
+            "type 可选: feat, fix, docs, style, refactor, test, chore, perf\n"
+            "用中文描述。\n"
+            "只输出一行提交信息，不要多余的文字、不要解释、不要对话。\n\n"
+            "变更文件：\n%1\n\n"
+            "文件差异 / 内容：\n%2")
+            .arg(changedFiles.join(QStringLiteral("\n")),
+                 fileDiffs.join(QStringLiteral("\n\n")));
+
+        refreshStatusBar(QStringLiteral("AI 生成中..."));
+
+        QString result = askAI(apiUrl, apiKey, model, prompt);
+
+        if (result.isEmpty()) {
+            QMessageBox::warning(this,
+                QStringLiteral("生成失败"),
+                QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
+            refreshStatusBar(QStringLiteral("AI 生成失败"));
+        } else {
+            ui->editCommitMessage->setText(result);
+            refreshStatusBar(QStringLiteral("AI 提交信息已生成"));
+        }
+    });
+
+    // ── AI 代码审查 ──
+    QAction *actReviewCode = new QAction(QStringLiteral("AI 审查"), this);
+    ui->toolBarMain->addAction(actReviewCode);
+
+    connect(actReviewCode, &QAction::triggered, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            refreshStatusBar(QStringLiteral("请先打开仓库"));
+            return;
+        }
+
+        // 收集变更文件及其 diff
+        QStringList changedFiles;
+        QStringList fileDiffs;
+        for (const GitService::FileStatus &s : m_cachedStatus) {
+            if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
+                continue;
+            if (s.xStatus.isSpace() && s.yStatus.isSpace())
+                continue;
+            changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
+            QString diff = getFileDiff(m_currentRepoPath, s.path);
+            if (!diff.isEmpty())
+                fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
+        }
+
+        if (changedFiles.isEmpty()) {
+            refreshStatusBar(QStringLiteral("没有变更文件可供审查"));
+            return;
+        }
+
+        QString apiUrl = getAIApiUrl();
+        QString apiKey = getAIApiKey();
+        QString model  = getAIModel();
+
+        if (apiUrl.isEmpty() || apiKey.isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("AI 未配置"),
+                QStringLiteral("请先在 文件 → AI 设置 中填写 API 信息并保存。"));
+            return;
+        }
+
+        QString prompt = QStringLiteral(
+            "你是一个代码审查助手。审查以下代码变更，检查：\n"
+            "1. 遗留调试代码（TODO、FIXME、注释掉的代码）\n"
+            "2. 安全风险（硬编码密码、SQL注入等）\n"
+            "3. 逻辑错误（空指针、数组越界等）\n"
+            "4. 性能问题\n"
+            "5. 代码风格\n\n"
+            "按格式输出：\n"
+            "[CRITICAL] 问题描述\n[WARNING] 问题描述\n[SUGGESTION] 问题描述\n\n"
+            "变更文件：\n%1\n\n"
+            "文件差异 / 内容：\n%2")
+            .arg(changedFiles.join(QStringLiteral("\n")),
+                 fileDiffs.join(QStringLiteral("\n\n")));
+
+        refreshStatusBar(QStringLiteral("AI 审查中..."));
+
+        QString result = askAI(apiUrl, apiKey, model, prompt);
+
+        if (result.isEmpty()) {
+            QMessageBox::warning(this, QStringLiteral("审查失败"),
+                QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
+            refreshStatusBar(QStringLiteral("AI 审查失败"));
+        } else {
+            QMessageBox::information(this, QStringLiteral("AI 代码审查结果"), result);
+            refreshStatusBar(QStringLiteral("AI 代码审查完成"));
+        }
+    });
+
     connect(ui->buttonOpenRepoWelcome, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);
     connect(ui->buttonInitRepoWelcome, &QPushButton::clicked, this, &MainWindow::initRepository);
     connect(ui->buttonCloneRepoWelcome, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
@@ -590,6 +727,15 @@ void MainWindow::setupConnections()
         connect(ui->treeFiles, &QTreeWidget::customContextMenuRequested,
                 this, &MainWindow::onTreeItemContextMenuRequested);
     }
+    // ── merge2.0: diff preview close + history refresh ──
+    if (ui->buttonClosePreview != nullptr) {
+        connect(ui->buttonClosePreview, &QPushButton::clicked, this, &MainWindow::onCloseDiffView);
+    }
+    if (ui->buttonRefreshHistory != nullptr) {
+        connect(ui->buttonRefreshHistory, &QPushButton::clicked,
+                this, &MainWindow::onRefreshHistory);
+    }
+    // ── frontend: commit detail on double click ──
     if (ui->treeHistory != nullptr) {
         connect(ui->treeHistory, &QTreeWidget::itemDoubleClicked,
                 this, &MainWindow::onCommitDoubleClicked);
@@ -801,6 +947,7 @@ void MainWindow::refreshFileTree()
     ui->treeFiles->addTopLevelItem(rootItem);
 
     // 辅助 lambda：创建分类节点并添加文件子项
+    // 保留 merge2.0 的前景色 + 引入 frontend 的 git 状态图标
     auto createCategoryNode = [&](QTreeWidgetItem *parent,
                                    const QString &title,
                                    const QVector<GitService::FileStatus> &files) {
@@ -816,7 +963,18 @@ void MainWindow::refreshFileTree()
                                                   QStringList{fileName, describeStatus(status)});
             fileItem->setData(PathColumn, FullPathRole, status.path);
             fileItem->setData(PathColumn, KindRole, QStringLiteral("file"));
+            // frontend: 彩色圆点图标
             fileItem->setIcon(PathColumn, makeGitStatusIcon(status));
+            // merge2.0: 前景色区分
+            if (status.xStatus == QLatin1Char('?') && status.yStatus == QLatin1Char('?')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkGreen));
+            } else if (status.xStatus == QLatin1Char('M') || status.yStatus == QLatin1Char('M')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkRed));
+            } else if (status.xStatus == QLatin1Char('A') || status.yStatus == QLatin1Char('A')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::darkCyan));
+            } else if (status.xStatus == QLatin1Char('D') || status.yStatus == QLatin1Char('D')) {
+                fileItem->setForeground(PathColumn, QBrush(Qt::gray));
+            }
         }
     };
 
@@ -901,7 +1059,7 @@ void MainWindow::refreshStatusBar(const QString &operationState)
     }
     m_statsLabel->setText(QStringLiteral("↑%1 ↓%2").arg(changed).arg(untracked));
 
-    // Conflict detection
+    // ── frontend: 冲突检测 ──
     int conflicts = 0;
     for (const GitService::FileStatus &s : m_cachedStatus) {
         const QChar x = s.xStatus.toUpper();
@@ -943,6 +1101,7 @@ void MainWindow::openRepositoryPrototype()
 
     m_currentRepoPath = repoPath;
     onRefreshFileStatus();
+    loadCommitHistory();
     ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
     ui->frameCommitBar->setVisible(true);
     saveRecentRepo(repoPath);
@@ -979,6 +1138,7 @@ void MainWindow::initRepository()
 
     m_currentRepoPath = directory;
     onRefreshFileStatus();
+    loadCommitHistory();
     ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
     ui->frameCommitBar->setVisible(true);
     saveRecentRepo(directory);
@@ -1001,6 +1161,7 @@ void MainWindow::cloneRepositoryPrototype()
 
     m_currentRepoPath = repoPath;
     onRefreshFileStatus();
+    loadCommitHistory();
     ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
     ui->frameCommitBar->setVisible(true);
     saveRecentRepo(repoPath);
@@ -1026,7 +1187,7 @@ void MainWindow::onRefreshFileStatus()
     }
 
     // 先把工作区所有变更（新增/修改/删除）纳入暂存区，再读取最新状态。
-    // 这样文件状态中能准确反映当前仓库中所有\u201c已暂存\u201d或\u201c未跟踪\u201d的文件。
+    // 这样文件状态中能准确反映当前仓库中所有"已暂存"或"未跟踪"的文件。
     const GitService::Result addResult = GitService::addAll(m_currentRepoPath);
     if (!addResult.success) {
         refreshStatusBar(QStringLiteral("git add . 失败：%1").arg(addResult.standardError));
@@ -1137,63 +1298,7 @@ void MainWindow::onTreeItemClicked(QTreeWidgetItem *item)
     const QString path = item->data(PathColumn, FullPathRole).toString();
     if (kind == QStringLiteral("file")) {
         refreshStatusBar(QStringLiteral("选中文件：%1  (%2)").arg(path, item->text(StatusColumn)));
-
-        // Show diff preview
-        if (ui->stackedRightPanel != nullptr && ui->plainTextFileContent != nullptr
-            && !m_currentRepoPath.isEmpty() && !path.isEmpty()) {
-            ui->stackedRightPanel->setCurrentWidget(ui->pageFilePreview);
-
-            // Check if this is an untracked file
-            bool isUntracked = false;
-            for (const GitService::FileStatus &s : m_cachedStatus) {
-                if (s.path == path
-                    && s.xStatus == QLatin1Char('?')
-                    && s.yStatus == QLatin1Char('?')) {
-                    isUntracked = true;
-                    break;
-                }
-            }
-
-            if (isUntracked) {
-                // Show file content for untracked files
-                const QString fullPath = m_currentRepoPath + QLatin1Char('/') + path;
-                QFile file(fullPath);
-                if (file.open(QFile::ReadOnly | QFile::Text)) {
-                    QString content = file.readAll();
-                    file.close();
-                    if (content.length() > 50000) {
-                        content = content.left(50000) + QStringLiteral("\n\n... （文件过长，仅显示前 50000 字符）");
-                    }
-                    ui->plainTextFileContent->setPlainText(content);
-                } else {
-                    ui->plainTextFileContent->setPlainText(
-                        QStringLiteral("（无法打开文件：%1）").arg(fullPath));
-                }
-            } else {
-                // Show git diff for tracked changed files
-                const GitService::Result diffResult = GitService::runGitCommand(
-                    m_currentRepoPath,
-                    QStringList{QStringLiteral("diff"), QStringLiteral("HEAD"), QStringLiteral("--"), path});
-                if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
-                    ui->plainTextFileContent->setPlainText(diffResult.standardOutput);
-                } else {
-                    // Show staged diff if no working tree diff
-                    const GitService::Result stagedDiff = GitService::runGitCommand(
-                        m_currentRepoPath,
-                        QStringList{QStringLiteral("diff"), QStringLiteral("--cached"),
-                                    QStringLiteral("HEAD"), QStringLiteral("--"), path});
-                    if (stagedDiff.success && !stagedDiff.standardOutput.isEmpty()) {
-                        ui->plainTextFileContent->setPlainText(stagedDiff.standardOutput);
-                    } else if (diffResult.success) {
-                        ui->plainTextFileContent->setPlainText(
-                            QStringLiteral("（该文件无变更内容）"));
-                    } else {
-                        ui->plainTextFileContent->setPlainText(
-                            QStringLiteral("（无法获取 diff：%1）").arg(diffResult.standardError));
-                    }
-                }
-            }
-        }
+        showFileDiff(path);
     } else if (kind == QStringLiteral("dir")) {
         refreshStatusBar(QStringLiteral("展开/折叠目录：%1").arg(path));
     }
@@ -1382,7 +1487,188 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  High-priority features
+//  merge2.0: Diff preview (HTML formatted)
+// ═══════════════════════════════════════════════════════════════
+
+void MainWindow::onCloseDiffView()
+{
+    if (ui->stackedRightPanel != nullptr) {
+        ui->stackedRightPanel->setCurrentWidget(ui->pageHistoryView);
+    }
+    if (ui->labelPreviewFileName != nullptr) {
+        ui->labelPreviewFileName->clear();
+    }
+    if (ui->textDiffView != nullptr) {
+        ui->textDiffView->clear();
+    }
+}
+
+void MainWindow::showFileDiff(const QString &filePath)
+{
+    if (m_currentRepoPath.isEmpty()) {
+        return;
+    }
+    if (ui->stackedRightPanel == nullptr || ui->textDiffView == nullptr
+        || ui->labelPreviewFileName == nullptr) {
+        return;
+    }
+
+    // 切换到 Diff 视图
+    ui->stackedRightPanel->setCurrentWidget(ui->pageFilePreview);
+    ui->labelPreviewFileName->setText(filePath);
+
+    // ── frontend: 检查是否为未跟踪文件，是则直接显示内容 ──
+    bool isUntracked = false;
+    for (const GitService::FileStatus &s : m_cachedStatus) {
+        if (s.path == filePath
+            && s.xStatus == QLatin1Char('?')
+            && s.yStatus == QLatin1Char('?')) {
+            isUntracked = true;
+            break;
+        }
+    }
+
+    if (isUntracked) {
+        const QString fullPath = m_currentRepoPath + QLatin1Char('/') + filePath;
+        QFile file(fullPath);
+        if (file.open(QFile::ReadOnly | QFile::Text)) {
+            QString content = file.readAll();
+            file.close();
+            if (content.length() > 50000) {
+                content = content.left(50000) + QStringLiteral("\n\n... （文件过长，仅显示前 50000 字符）");
+            }
+            ui->textDiffView->setPlainText(content);
+            return;
+        }
+    }
+
+    // ── merge2.0: 严格遵循 git diff 行为 ──
+    // 1. 先获取工作区 diff（git diff -- <file>）：工作区 vs 暂存区
+    // 2. 若工作区无变更且暂存区有变更，获取暂存区 diff（git diff --cached -- <file>）
+    // 3. 都没有变更则显示空提示
+    GitService::Result result = GitService::getFileDiff(m_currentRepoPath, filePath, false);
+
+    QString diffText;
+    bool isStaged = false;
+    if (result.success && !result.standardOutput.isEmpty()) {
+        diffText = result.standardOutput;
+    } else {
+        result = GitService::getFileDiff(m_currentRepoPath, filePath, true);
+        if (result.success && !result.standardOutput.isEmpty()) {
+            diffText = result.standardOutput;
+            isStaged = true;
+        }
+    }
+
+    if (diffText.isEmpty()) {
+        // 严格遵循 git diff：无变更时不显示原文，只给出空提示
+        ui->textDiffView->setHtml(
+            QStringLiteral("<div style='color:#999;padding:40px;text-align:center;font-size:13px;'>该文件无变更</div>"));
+        return;
+    }
+
+    // 暂存区变更时在标题上标注
+    if (isStaged) {
+        ui->labelPreviewFileName->setText(filePath + QStringLiteral("  (已暂存)"));
+    }
+
+    // 格式化 diff 为带颜色的 HTML
+    ui->textDiffView->setHtml(formatDiffAsHtml(diffText));
+}
+
+QString MainWindow::formatDiffAsHtml(const QString &diffText) const
+{
+    QStringList lines = diffText.split(QLatin1Char('\n'));
+    QString html;
+    html += QStringLiteral(
+        "<pre style='margin:0;font-family:Consolas,Courier New,monospace;font-size:13px;line-height:1.6;'>");
+
+    for (const QString &line : lines) {
+        QString escaped = line.toHtmlEscaped();
+        QString colorStyle;
+
+        if (line.startsWith(QLatin1String("diff --git"))) {
+            colorStyle = QStringLiteral("color:#586069;background:#f6f8fa;font-weight:600;");
+        } else if (line.startsWith(QLatin1String("index "))
+                   || line.startsWith(QLatin1String("--- "))
+                   || line.startsWith(QLatin1String("+++ "))) {
+            colorStyle = QStringLiteral("color:#586069;background:#f6f8fa;");
+        } else if (line.startsWith(QLatin1String("@@"))) {
+            colorStyle = QStringLiteral("color:#6f42c1;background:#f8f5ff;");
+        } else if (line.startsWith(QLatin1Char('+')) && !line.startsWith(QLatin1String("+++"))) {
+            colorStyle = QStringLiteral("color:#22863a;background:#e6ffed;");
+        } else if (line.startsWith(QLatin1Char('-')) && !line.startsWith(QLatin1String("---"))) {
+            colorStyle = QStringLiteral("color:#b31d28;background:#ffeef0;");
+        } else {
+            colorStyle = QStringLiteral("color:#24292e;background:#ffffff;");
+        }
+
+        html += QStringLiteral("<span style='%1'>%2</span>\n").arg(colorStyle, escaped);
+    }
+
+    html += QStringLiteral("</pre>");
+    return html;
+}
+
+void MainWindow::loadCommitHistory()
+{
+    if (m_currentRepoPath.isEmpty() || ui->treeHistory == nullptr) {
+        return;
+    }
+
+    ui->treeHistory->clear();
+
+    QVector<GitService::CommitInfo> commits;
+    QString errorHint;
+    GitService::Result result = GitService::getCommitLog(
+        m_currentRepoPath, &commits, 50, &errorHint);
+
+    if (!result.success) {
+        QTreeWidgetItem *item = new QTreeWidgetItem(
+            ui->treeHistory,
+            QStringList{QStringLiteral("加载提交历史失败")});
+        item->setForeground(0, QBrush(QColor(QStringLiteral("#999"))));
+        return;
+    }
+
+    if (commits.isEmpty()) {
+        QTreeWidgetItem *item = new QTreeWidgetItem(
+            ui->treeHistory,
+            QStringList{QStringLiteral("暂无提交记录")});
+        item->setForeground(0, QBrush(QColor(QStringLiteral("#999"))));
+        return;
+    }
+
+    for (const auto &commit : commits) {
+        QString displayText = QStringLiteral("%1  %2\n    %3  %4")
+                                  .arg(commit.shortHash,
+                                       commit.message,
+                                       commit.author,
+                                       commit.date);
+        QTreeWidgetItem *item = new QTreeWidgetItem(
+            ui->treeHistory, QStringList{displayText});
+        item->setData(0, Qt::UserRole, commit.hash);
+        item->setToolTip(0, commit.fullMessage);
+    }
+
+    if (ui->treeHistory->columnCount() > 0) {
+        ui->treeHistory->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    }
+}
+
+void MainWindow::onRefreshHistory()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::information(this,
+                                 QStringLiteral("未打开仓库"),
+                                 QStringLiteral("请先打开一个 Git 仓库。"));
+        return;
+    }
+    loadCommitHistory();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  frontend: Commit detail / Stash / Recent repos / Busy indicator
 // ═══════════════════════════════════════════════════════════════
 
 void MainWindow::onCommitDoubleClicked(QTreeWidgetItem *item)
@@ -1406,12 +1692,12 @@ void MainWindow::onCommitDoubleClicked(QTreeWidgetItem *item)
         m_currentRepoPath,
         QStringList{QStringLiteral("show"), QStringLiteral("--no-color"), hash});
 
-    if (ui->stackedRightPanel != nullptr && ui->plainTextFileContent != nullptr) {
+    if (ui->stackedRightPanel != nullptr && ui->textDiffView != nullptr) {
         ui->stackedRightPanel->setCurrentWidget(ui->pageFilePreview);
         if (result.success && !result.standardOutput.isEmpty()) {
-            ui->plainTextFileContent->setPlainText(result.standardOutput);
+            ui->textDiffView->setPlainText(result.standardOutput);
         } else {
-            ui->plainTextFileContent->setPlainText(
+            ui->textDiffView->setPlainText(
                 QStringLiteral("（无法获取提交详情：%1）")
                     .arg(result.standardError.isEmpty()
                              ? QStringLiteral("未知错误") : result.standardError));
@@ -1519,10 +1805,6 @@ void MainWindow::onStashAction()
     stashDialog.exec();
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  Recent repositories
-// ═══════════════════════════════════════════════════════════════
-
 void MainWindow::saveRecentRepo(const QString &path)
 {
     QSettings settings(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
@@ -1569,10 +1851,6 @@ void MainWindow::loadRecentRepos()
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  Busy indicator
-// ═══════════════════════════════════════════════════════════════
-
 void MainWindow::showBusyIndicator(const QString &message)
 {
     if (m_progressBar != nullptr) {
@@ -1590,7 +1868,7 @@ void MainWindow::hideBusyIndicator()
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  My UI enhancements
+//  frontend: UI enhancements (LightButton, DecoBg, Welcome, Toolbar)
 // ═══════════════════════════════════════════════════════════════
 
 void MainWindow::setupLightIndicator()
@@ -1646,6 +1924,7 @@ void MainWindow::setupWelcomeContent()
             }
             m_currentRepoPath = path;
             onRefreshFileStatus();
+            loadCommitHistory();
             ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
             ui->frameCommitBar->setVisible(true);
             refreshStatusBar(QStringLiteral("已打开仓库"));
@@ -1779,62 +2058,8 @@ void MainWindow::refreshGraphView()
 
 void MainWindow::refreshHistoryView()
 {
-    if (ui->treeHistory == nullptr) {
-        return;
-    }
-
-    ui->treeHistory->clear();
-
-    if (m_currentRepoPath.isEmpty()) {
-        auto *hint = new QTreeWidgetItem(QStringList{QStringLiteral("（尚未打开仓库）")});
-        hint->setFlags(hint->flags() & ~Qt::ItemIsSelectable);
-        ui->treeHistory->addTopLevelItem(hint);
-        return;
-    }
-
-    QStringList logArgs;
-    logArgs.append(QStringLiteral("log"));
-    logArgs.append(QStringLiteral("--pretty=format:%h|%s|%an|%ar"));
-    logArgs.append(QStringLiteral("--max-count=100"));
-    const GitService::Result result = GitService::runGitCommand(m_currentRepoPath, logArgs);
-
-    if (!result.success) {
-        auto *err = new QTreeWidgetItem(QStringList{QStringLiteral("（无法获取提交历史）")});
-        err->setFlags(err->flags() & ~Qt::ItemIsSelectable);
-        ui->treeHistory->addTopLevelItem(err);
-        return;
-    }
-
-    const QStringList lines = result.standardOutput.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    if (lines.isEmpty()) {
-        auto *empty = new QTreeWidgetItem(QStringList{QStringLiteral("（暂无提交记录）")});
-        empty->setFlags(empty->flags() & ~Qt::ItemIsSelectable);
-        ui->treeHistory->addTopLevelItem(empty);
-        return;
-    }
-
-    for (const QString &line : lines) {
-        const QStringList parts = line.split(QLatin1Char('|'));
-        if (parts.size() < 4) {
-            continue;
-        }
-        auto *commitItem = new QTreeWidgetItem(
-            QStringList{QStringLiteral("%1  %2").arg(parts[0], parts[1])});
-        commitItem->setToolTip(0, QStringLiteral("%1 — %2").arg(parts[2], parts[3]));
-
-        // Sub-items for author and date
-        auto *authorItem = new QTreeWidgetItem(
-            QStringList{QStringLiteral("作者：%1").arg(parts[2])});
-        authorItem->setForeground(0, QBrush(QColor(0x66, 0x66, 0x66)));
-
-        auto *dateItem = new QTreeWidgetItem(
-            QStringList{QStringLiteral("时间：%1").arg(parts[3])});
-        dateItem->setForeground(0, QBrush(QColor(0x88, 0x88, 0x88)));
-
-        commitItem->addChild(authorItem);
-        commitItem->addChild(dateItem);
-        ui->treeHistory->addTopLevelItem(commitItem);
-    }
+    // Delegates to merge2.0's structured API implementation.
+    loadCommitHistory();
 }
 
 void MainWindow::setupPrototypeData()
@@ -1853,6 +2078,7 @@ void MainWindow::switchToRepositoryState(const QString &repoPath, const QString 
     m_currentRepoPath = repoPath;
     m_currentBranch = branchName;
     onRefreshFileStatus();
+    loadCommitHistory();
     ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
     ui->frameCommitBar->setVisible(true);
 }
@@ -1874,10 +2100,10 @@ void MainWindow::showFilePreview(const QString &fileName)
     const QString fullPath = m_currentRepoPath + QStringLiteral("/") + fileName;
     QFile file(fullPath);
     if (file.open(QFile::ReadOnly | QFile::Text)) {
-        ui->plainTextFileContent->setPlainText(file.readAll());
+        ui->textDiffView->setPlainText(file.readAll());
         file.close();
     } else {
-        ui->plainTextFileContent->setPlainText(QStringLiteral("（无法读取文件：%1）").arg(fullPath));
+        ui->textDiffView->setPlainText(QStringLiteral("（无法读取文件：%1）").arg(fullPath));
     }
 }
 
@@ -1909,7 +2135,11 @@ void MainWindow::openBranchDialog()
 void MainWindow::openAiSettingsDialog()
 {
     AiSettingsDialog dialog(this);
-    dialog.exec();
+    if (dialog.exec() == QDialog::Accepted) {
+        saveAIConfig(dialog.apiUrl(), dialog.apiKey(),
+                     dialog.modelName(), dialog.timeout());
+        refreshStatusBar(QStringLiteral("AI 设置已保存"));
+    }
 }
 
 void MainWindow::openPreferencesDialog()

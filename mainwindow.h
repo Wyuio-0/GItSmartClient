@@ -108,6 +108,13 @@ private:
     QString describeStatus(const GitService::FileStatus &status) const;
     QString summarizeAggregatedStatus(const QVector<GitService::FileStatus> &statuses) const;
 
+    // ── merge2.0: Diff preview + commit history ──
+    void onCloseDiffView();
+    void showFileDiff(const QString &filePath);
+    QString formatDiffAsHtml(const QString &diffText) const;
+    void loadCommitHistory();
+    void onRefreshHistory();
+
     // ── Shared members ──
     Ui::MainWindow *ui;
     QString m_currentBranch;

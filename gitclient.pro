@@ -1,4 +1,5 @@
-QT       += core gui
+
+QT       += core gui network
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
@@ -9,6 +10,7 @@ CONFIG += c++17
 #DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
 
 SOURCES += \
+    ai_helper.cpp \
     ai_settings_dialog.cpp \
     branch_dialog.cpp \
     clone_dialog.cpp \
@@ -24,6 +26,7 @@ SOURCES += \
     remote_dialog.cpp
 
 HEADERS += \
+    ai_helper.h \
     ai_settings_dialog.h \
     branch_dialog.h \
     clone_dialog.h \
@@ -43,7 +46,9 @@ FORMS += \
     clone_dialog.ui \
     help_dialog.ui \
     mainwindow.ui \
-    preferences_dialog.ui
+    merge_dialog.ui \
+    preferences_dialog.ui \
+    remote_dialog.ui
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin

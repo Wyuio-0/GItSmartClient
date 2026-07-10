@@ -3,8 +3,13 @@
 
 #include <QDialog>
 
-class QListWidget;
-class QPushButton;
+#include "gitservice.h"
+
+QT_BEGIN_NAMESPACE
+namespace Ui {
+class RemoteDialog;
+}
+QT_END_NAMESPACE
 
 class RemoteDialog : public QDialog
 {
@@ -12,17 +17,19 @@ class RemoteDialog : public QDialog
 
 public:
     explicit RemoteDialog(const QString &repoPath, QWidget *parent = nullptr);
+    ~RemoteDialog();
 
 private slots:
-    void onAddRemote();
-    void onRemoveRemote();
-    void refreshRemoteList();
+    void onAddRemoteClicked();
+    void onRemoveRemoteClicked();
 
 private:
+    void refreshRemoteList();
+    void showAddRemoteDialog();
+    void showRemoveRemoteDialog();
+
+    Ui::RemoteDialog *ui;
     QString m_repoPath;
-    QListWidget *m_remoteList;
-    QPushButton *m_addButton;
-    QPushButton *m_removeButton;
 };
 
 #endif // REMOTE_DIALOG_H
