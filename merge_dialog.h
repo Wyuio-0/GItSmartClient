@@ -26,11 +26,11 @@ public:
 private slots:
     void onSearchTextChanged();
     void onMergeClicked();
-    void onLocalTableDoubleClicked(QTableWidgetItem *item);
+    void onTableDoubleClicked(QTableWidgetItem *item);
 
 private:
-    void refreshLocalBranches();
-    void applyLocalFilter();
+    void refreshBranches();
+    void applyFilter();
 
     Ui::MergeDialog *ui;
     QString m_repoPath;

@@ -210,9 +210,22 @@ void MainWindow::setupConnections()
             remoteName = selected;
         }
 
-        showBusyIndicator(QStringLiteral("正在推送到 %1/%2 ...").arg(remoteName, branch));
+        // 让用户输入推送目标分支名（默认当前分支，可改为新分支名）
+        bool ok = false;
+        const QString targetBranch = QInputDialog::getText(
+            this,
+            QStringLiteral("推送目标分支"),
+            QStringLiteral("推送到远端的分支名（输入新名称可创建新分支）："),
+            QLineEdit::Normal,
+            branch,
+            &ok);
+        if (!ok || targetBranch.trimmed().isEmpty()) {
+            return;
+        }
+
+        showBusyIndicator(QStringLiteral("正在推送到 %1/%2 ...").arg(remoteName, targetBranch));
         const GitService::Result result = GitService::pushBranch(
-            m_currentRepoPath, remoteName, branch);
+            m_currentRepoPath, remoteName, targetBranch);
         hideBusyIndicator();
         if (!result.success) {
             QMessageBox::warning(this,
@@ -225,9 +238,9 @@ void MainWindow::setupConnections()
 
         QMessageBox::information(this,
                                  QStringLiteral("推送成功"),
-                                 QStringLiteral("已将分支「%1」推送到「%2」。")
-                                     .arg(branch, remoteName));
-        refreshStatusBar(QStringLiteral("已推送：%1 → %2").arg(branch, remoteName));
+                                 QStringLiteral("已将本地分支「%1」推送到远端「%2/%3」。")
+                                     .arg(branch, remoteName, targetBranch));
+        refreshStatusBar(QStringLiteral("已推送：%1 → %2/%3").arg(branch, remoteName, targetBranch));
     });
     connect(ui->actionFetch, &QAction::triggered, this, [this]() {
         if (m_currentRepoPath.isEmpty()) {
