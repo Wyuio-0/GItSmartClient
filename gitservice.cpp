@@ -611,13 +611,13 @@ GitService::Result GitService::pushBranch(const QString &repoPath,
     }
     return runGitCommand(repoPath,
                          QStringList{QStringLiteral("push"),
+                                     QStringLiteral("-u"),
                                      remote.trimmed(),
                                      branchName.trimmed()});
 }
 
 GitService::Result GitService::setUpstreamBranch(const QString &repoPath,
-                                                   const QString &remote,
-                                                   const QString &branchName)
+                                                   const QString &upstreamRef)
 {
     if (repoPath.isEmpty()) {
         Result result;
@@ -625,13 +625,10 @@ GitService::Result GitService::setUpstreamBranch(const QString &repoPath,
         result.standardError = QStringLiteral("当前未打开仓库。");
         return result;
     }
-    const QString upstreamRef = remote.trimmed()
-                                + QStringLiteral("/")
-                                + branchName.trimmed();
     return runGitCommand(repoPath,
                          QStringList{QStringLiteral("branch"),
                                      QStringLiteral("--set-upstream-to"),
-                                     upstreamRef});
+                                     upstreamRef.trimmed()});
 }
 
 QString GitService::getCurrentUpstream(const QString &repoPath)

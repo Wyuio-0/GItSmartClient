@@ -23,7 +23,8 @@ SOURCES += \
     merge_dialog.cpp \
     navbutton.cpp \
     preferences_dialog.cpp \
-    remote_dialog.cpp
+    remote_dialog.cpp \
+    remote_branch_dialog.cpp
 
 HEADERS += \
     ai_helper.h \
@@ -38,7 +39,8 @@ HEADERS += \
     merge_dialog.h \
     navbutton.h \
     preferences_dialog.h \
-    remote_dialog.h
+    remote_dialog.h \
+    remote_branch_dialog.h
 
 FORMS += \
     ai_settings_dialog.ui \
@@ -48,7 +50,8 @@ FORMS += \
     mainwindow.ui \
     merge_dialog.ui \
     preferences_dialog.ui \
-    remote_dialog.ui
+    remote_dialog.ui \
+    remote_branch_dialog.ui
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin

@@ -160,6 +160,13 @@
        <item>
         <layout class="QHBoxLayout" name="horizontalLayoutRemoteButtons">
          <item>
+          <widget class="QPushButton" name="buttonCheckoutRemote">
+           <property name="text">
+            <string>检出到本地</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <spacer name="horizontalSpacerRemote">
            <property name="orientation">
             <enum>Qt::Horizontal</enum>
