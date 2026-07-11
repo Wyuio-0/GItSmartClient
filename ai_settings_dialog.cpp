@@ -19,10 +19,14 @@ AiSettingsDialog::AiSettingsDialog(QWidget *parent)
 {
     ui->setupUi(this);
 
-    ui->editApiUrl->setText(QStringLiteral("https://api.deepseek.com/chat/completions"));
-    ui->editApiKey->setText(QStringLiteral(""));
-    ui->editModelName->setText(QStringLiteral("deepseek-chat"));
-    ui->spinTimeout->setValue(30);
+    ui->editApiUrl->setText(getAIApiUrl().isEmpty()
+                                ? QStringLiteral("https://api.deepseek.com/chat/completions")
+                                : getAIApiUrl());
+    ui->editApiKey->setText(getAIApiKey());
+    ui->editModelName->setText(getAIModel().isEmpty()
+                                    ? QStringLiteral("deepseek-chat")
+                                    : getAIModel());
+    ui->spinTimeout->setValue(getAITimeout());
 
     connect(ui->buttonTestConnection, &QPushButton::clicked, this, [this]() {
         QString url   = ui->editApiUrl->text().trimmed();

@@ -28,14 +28,20 @@ set(PROJECT_SOURCES
         clone_dialog.cpp
         clone_dialog.h
         clone_dialog.ui
+        deco_bg.cpp
+        deco_bg.h
         gitservice.cpp
         gitservice.h
         help_dialog.cpp
         help_dialog.h
         help_dialog.ui
+        lightbutton.cpp
+        lightbutton.h
         merge_dialog.cpp
         merge_dialog.h
         merge_dialog.ui
+        navbutton.cpp
+        navbutton.h
         preferences_dialog.cpp
         preferences_dialog.h
         preferences_dialog.ui

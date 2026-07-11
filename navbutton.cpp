@@ -42,7 +42,7 @@ NavButton::NavButton(QWidget *parent) : QPushButton(parent)
     checkBgBrush = Qt::NoBrush;
 
     hover = false;
-    setCheckable(true);
+    setCheckable(false);
     setText("导航按钮");
 }
 
@@ -188,7 +188,7 @@ void NavButton::drawLine(QPainter *painter)
         return;
     }
 
-    if (!isChecked()) {
+    if (!hover) {
         return;
     }
 

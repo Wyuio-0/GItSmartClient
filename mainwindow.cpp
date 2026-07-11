@@ -223,6 +223,25 @@ void MainWindow::setupConnections()
             return;
         }
 
+        // 如果目标分支名与当前分支不同，视为"创建新分支并推送"
+        const bool isNewBranch = (targetBranch != branch);
+        if (isNewBranch) {
+            showBusyIndicator(QStringLiteral("正在创建本地分支 %1 ...").arg(targetBranch));
+            const GitService::Result createResult = GitService::createBranch(
+                m_currentRepoPath, targetBranch);
+            hideBusyIndicator();
+            if (!createResult.success) {
+                QMessageBox::warning(this,
+                                     QStringLiteral("创建分支失败"),
+                                     QStringLiteral("创建本地分支「%1」失败：\n%2")
+                                         .arg(targetBranch, createResult.standardError));
+                refreshStatusBar(QStringLiteral("创建分支失败"));
+                return;
+            }
+            // 切换到新分支
+            GitService::switchBranch(m_currentRepoPath, targetBranch);
+        }
+
         showBusyIndicator(QStringLiteral("正在推送到 %1/%2 ...").arg(remoteName, targetBranch));
         const GitService::Result result = GitService::pushBranch(
             m_currentRepoPath, remoteName, targetBranch);
@@ -238,9 +257,14 @@ void MainWindow::setupConnections()
 
         QMessageBox::information(this,
                                  QStringLiteral("推送成功"),
-                                 QStringLiteral("已将本地分支「%1」推送到远端「%2/%3」。")
-                                     .arg(branch, remoteName, targetBranch));
-        refreshStatusBar(QStringLiteral("已推送：%1 → %2/%3").arg(branch, remoteName, targetBranch));
+                                 QStringLiteral("已将分支「%1」推送到远端「%2/%3」。")
+                                     .arg(targetBranch, remoteName, targetBranch));
+        refreshStatusBar(QStringLiteral("已推送：%1 → %2/%3").arg(targetBranch, remoteName, targetBranch));
+
+        // 刷新文件树（分支已切换）
+        if (isNewBranch) {
+            onRefreshFileStatus();
+        }
     });
     connect(ui->actionFetch, &QAction::triggered, this, [this]() {
         if (m_currentRepoPath.isEmpty()) {
@@ -1962,7 +1986,10 @@ void MainWindow::setupDecoBackground()
 {
     m_decoBg = new DecoBg(this);
     m_decoBg->attachTo(ui->pageWelcome);
-    // pageWorkspace also gets deco — we'll set it up when switching
+
+    // 工作区页面也需要装饰背景
+    auto *workspaceDeco = new DecoBg(this);
+    workspaceDeco->attachTo(ui->pageWorkspace);
 }
 
 void MainWindow::setupWelcomeContent()
