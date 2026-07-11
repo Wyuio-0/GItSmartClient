@@ -11,6 +11,7 @@
 #include "merge_dialog.h"
 #include "navbutton.h"
 #include "preferences_dialog.h"
+#include "remote_branch_dialog.h"
 #include "remote_dialog.h"
 
 #include <QAction>
@@ -253,23 +254,18 @@ void MainWindow::setupConnections()
         if (remotes.size() == 1) {
             remoteName = remotes.first().name;
         } else {
-            QStringList names;
-            for (const auto &r : remotes) {
-                names.append(r.name);
-            }
-            bool ok = false;
-            const QString selected = QInputDialog::getItem(
-                this,
-                QStringLiteral("选择远端"),
-                QStringLiteral("请选择要获取更新的远端："),
-                names,
-                0,
-                false,
-                &ok);
-            if (!ok || selected.isEmpty()) {
+            RemoteBranchDialog dlg(m_currentRepoPath,
+                                   QStringLiteral("选择远端 — Fetch"),
+                                   this);
+            if (dlg.exec() != QDialog::Accepted) {
                 return;
             }
-            remoteName = selected;
+            const QString selected = dlg.selectedRemoteBranch();
+            if (selected.isEmpty()) {
+                return;
+            }
+            const int slashIdx = selected.indexOf(QLatin1Char('/'));
+            remoteName = (slashIdx > 0) ? selected.left(slashIdx) : selected;
         }
 
         showBusyIndicator(QStringLiteral("正在从 %1 获取更新 ...").arg(remoteName));
@@ -470,25 +466,23 @@ void MainWindow::setupConnections()
         }
 
         if (remoteName.isEmpty()) {
-            QStringList remoteNames;
-            for (const auto &r : remotes) {
-                remoteNames.append(r.name);
-            }
-            bool ok = false;
-            const QString selected = QInputDialog::getItem(
-                this,
-                QStringLiteral("选择远端"),
-                QStringLiteral("当前分支未设置上游跟踪，请选择拉取源远端："),
-                remoteNames,
-                0,
-                false,
-                &ok);
-            if (!ok || selected.isEmpty()) {
+            RemoteBranchDialog dlg(m_currentRepoPath,
+                                   QStringLiteral("选择远端分支 — Pull"),
+                                   this);
+            if (dlg.exec() != QDialog::Accepted) {
                 refreshStatusBar(QStringLiteral("已取消 Pull"));
                 return;
             }
-            remoteName = selected;
-            remoteBranch = currentBranch;
+            const QString selected = dlg.selectedRemoteBranch();
+            if (selected.isEmpty()) {
+                refreshStatusBar(QStringLiteral("已取消 Pull"));
+                return;
+            }
+            const int slashIdx = selected.indexOf(QLatin1Char('/'));
+            if (slashIdx > 0) {
+                remoteName = selected.left(slashIdx);
+                remoteBranch = selected.mid(slashIdx + 1);
+            }
         }
 
         const QMessageBox::StandardButton reply = QMessageBox::question(
@@ -536,6 +530,69 @@ void MainWindow::setupConnections()
                                                     "错误详情：\n%1")
                                          .arg(errorMsg));
                 refreshStatusBar(QStringLiteral("Pull 失败：本地有未提交改动"));
+                return;
+            }
+
+            // 历史无关：两个仓库独立创建，没有共同祖先
+            if (errorMsg.contains(QStringLiteral("unrelated histories"), Qt::CaseInsensitive)) {
+                const QMessageBox::StandardButton reply = QMessageBox::question(
+                    this,
+                    QStringLiteral("历史无关"),
+                    QStringLiteral("本地仓库和远程仓库的提交历史没有共同祖先。\n\n"
+                                   "这通常是因为本地通过 git init 创建、远程独立创建导致的。\n"
+                                   "是否允许合并不相关的历史？（--allow-unrelated-histories）\n\n"
+                                   "选择是后将再次执行 Pull 并合并两边的历史。"),
+                    QMessageBox::Yes | QMessageBox::No,
+                    QMessageBox::No);
+                if (reply != QMessageBox::Yes) {
+                    refreshStatusBar(QStringLiteral("已取消 Pull"));
+                    return;
+                }
+                // 带 --allow-unrelated-histories 重试
+                refreshStatusBar(QStringLiteral("正在 Pull（合并无关历史）：%1/%2 ...")
+                                     .arg(remoteName, remoteBranch));
+                showBusyIndicator(QStringLiteral("正在从 %1/%2 拉取（合并无关历史）...")
+                                      .arg(remoteName, remoteBranch));
+                const GitService::Result retryResult = GitService::runGitCommand(
+                    m_currentRepoPath,
+                    QStringList{QStringLiteral("pull"),
+                                QStringLiteral("--no-edit"),
+                                QStringLiteral("--allow-unrelated-histories"),
+                                remoteName,
+                                remoteBranch},
+                    120000);
+                hideBusyIndicator();
+                if (!retryResult.success) {
+                    QString retryError = retryResult.standardError.trimmed();
+                    if (retryError.isEmpty()) {
+                        retryError = retryResult.standardOutput.trimmed();
+                    }
+                    // 本地有未提交改动，合并会覆盖
+                    if (retryError.contains(QStringLiteral("would be overwritten"), Qt::CaseInsensitive)
+                        || retryError.contains(QStringLiteral("Your local changes"), Qt::CaseInsensitive)) {
+                        QMessageBox::warning(this,
+                                             QStringLiteral("本地有未提交的改动"),
+                                             QStringLiteral("以下文件有未提交的改动，Pull 会覆盖它们：\n\n%1\n\n"
+                                                            "请先提交（commit）或暂存（stash）这些改动，然后再 Pull。")
+                                                 .arg(retryError));
+                        refreshStatusBar(QStringLiteral("Pull 失败：本地有未提交改动"));
+                        return;
+                    }
+                    QMessageBox::warning(this,
+                                         QStringLiteral("拉取失败"),
+                                         QStringLiteral("合并无关历史后仍失败：\n%1")
+                                             .arg(retryError));
+                    refreshStatusBar(QStringLiteral("Pull 失败"));
+                    return;
+                }
+                QMessageBox::information(this,
+                                         QStringLiteral("拉取成功"),
+                                         QStringLiteral("已成功合并无关历史。\n\n%1")
+                                             .arg(retryResult.standardOutput.trimmed().isEmpty()
+                                                      ? QStringLiteral("已更新到最新。")
+                                                      : retryResult.standardOutput.trimmed()));
+                refreshStatusBar(QStringLiteral("已 Pull：%1/%2").arg(remoteName, remoteBranch));
+                onRefreshFileStatus();
                 return;
             }
 

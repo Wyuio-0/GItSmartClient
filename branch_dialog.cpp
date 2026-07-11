@@ -1,5 +1,6 @@
 #include "branch_dialog.h"
 #include "ui_branch_dialog.h"
+#include "remote_branch_dialog.h"
 
 #include <QHeaderView>
 #include <QInputDialog>
@@ -43,6 +44,8 @@ BranchDialog::BranchDialog(const QString &repoPath, QWidget *parent)
             this, &BranchDialog::onSwitchBranchClicked);
     connect(ui->buttonSetUpstream, &QPushButton::clicked,
             this, &BranchDialog::onSetUpstreamClicked);
+    connect(ui->buttonCheckoutRemote, &QPushButton::clicked,
+            this, &BranchDialog::onCheckoutRemoteBranchClicked);
     connect(ui->tableLocalBranches, &QTableWidget::itemDoubleClicked,
             this, &BranchDialog::onLocalTableDoubleClicked);
 
@@ -288,10 +291,25 @@ void BranchDialog::onAddBranchClicked()
 
     const GitService::Result result = GitService::createBranch(m_repoPath, name.trimmed());
     if (!result.success) {
-        QMessageBox::warning(this,
-                             QStringLiteral("添加分支失败"),
-                             QStringLiteral("git branch 执行失败：\n%1")
-                                 .arg(result.standardError));
+        // 检查是否因为仓库无提交记录导致失败
+        const GitService::Result headCheck = GitService::runGitCommand(
+            m_repoPath,
+            QStringList{QStringLiteral("rev-parse"), QStringLiteral("HEAD")},
+            3000);
+        if (!headCheck.success || headCheck.standardOutput.trimmed().isEmpty()) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("无法创建分支"),
+                                 QStringLiteral("当前仓库还没有任何提交记录，无法创建分支。\n\n"
+                                                "请先进行首次提交（commit），"
+                                                "或通过「远程分支」标签页 checkout 远端分支：\n"
+                                                "git checkout -b %1 origin/%1")
+                                     .arg(name.trimmed()));
+        } else {
+            QMessageBox::warning(this,
+                                 QStringLiteral("添加分支失败"),
+                                 QStringLiteral("git branch 执行失败：\n%1")
+                                     .arg(result.standardError));
+        }
         return;
     }
 
@@ -383,39 +401,92 @@ void BranchDialog::onSetUpstreamClicked()
         return;
     }
 
-    QStringList remoteNames;
-    for (const auto &r : remotes) {
-        remoteNames.append(r.name);
+    // 用 RemoteBranchDialog 让用户选择具体的远程分支
+    RemoteBranchDialog dlg(m_repoPath,
+                           QStringLiteral("选择上游分支"),
+                           this);
+    if (dlg.exec() != QDialog::Accepted) {
+        return;
     }
-
-    bool ok = false;
-    const QString remote = QInputDialog::getItem(
-        this,
-        QStringLiteral("选择远端"),
-        QStringLiteral("请选择上游远端："),
-        remoteNames,
-        0,
-        false,
-        &ok);
-    if (!ok || remote.isEmpty()) {
+    const QString remoteBranch = dlg.selectedRemoteBranch();  // "origin/main"
+    if (remoteBranch.isEmpty()) {
         return;
     }
 
     const GitService::Result result = GitService::setUpstreamBranch(
-        m_repoPath, remote, branch);
+        m_repoPath, remoteBranch);
     if (!result.success) {
-        QMessageBox::warning(this,
-                             QStringLiteral("设置上游失败"),
-                             QStringLiteral("git branch --set-upstream-to 执行失败：\n%1")
-                                 .arg(result.standardError));
+        const QString errorMsg = result.standardError;
+        if (errorMsg.contains(QStringLiteral("does not exist"), Qt::CaseInsensitive)) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("无法设置上游"),
+                                 QStringLiteral("远程分支「%1」不存在。\n\n"
+                                                "请先通过 Fetch 确认远程分支列表，\n"
+                                                "或使用 Push 将本地分支推送到远程（Push 会自动建立跟踪）。")
+                                     .arg(remoteBranch));
+        } else {
+            QMessageBox::warning(this,
+                                 QStringLiteral("设置上游失败"),
+                                 QStringLiteral("git branch --set-upstream-to 执行失败：\n%1")
+                                     .arg(errorMsg));
+        }
         return;
     }
 
     QMessageBox::information(this,
                              QStringLiteral("设置成功"),
-                             QStringLiteral("已将分支「%1」的上游设置为「%2/%3」。")
-                                 .arg(branch, remote, branch));
+                             QStringLiteral("已将分支的上游设置为「%1」。")
+                                 .arg(remoteBranch));
     refreshLocalBranches();
+}
+
+void BranchDialog::onCheckoutRemoteBranchClicked()
+{
+    QTreeWidgetItem *currentItem = ui->treeRemoteBranches->currentItem();
+    if (currentItem == nullptr || currentItem->parent() == nullptr) {
+        QMessageBox::information(this,
+                                 QStringLiteral("未选择分支"),
+                                 QStringLiteral("请在远程分支树中选择一个具体的分支（不要选远端名称）。"));
+        return;
+    }
+
+    const QString remoteName = currentItem->parent()->text(0);
+    const QString remoteBranch = currentItem->text(0);
+
+    bool ok = false;
+    const QString localName = QInputDialog::getText(
+        this,
+        QStringLiteral("检出远程分支"),
+        QStringLiteral("请输入本地分支名称："),
+        QLineEdit::Normal,
+        remoteBranch,   // 默认与远程分支同名
+        &ok);
+    if (!ok || localName.trimmed().isEmpty()) {
+        return;
+    }
+
+    // git checkout -b <localName> <remoteName/remoteBranch>
+    const GitService::Result result = GitService::runGitCommand(
+        m_repoPath,
+        QStringList{QStringLiteral("checkout"),
+                    QStringLiteral("-b"),
+                    localName.trimmed(),
+                    remoteName + QStringLiteral("/") + remoteBranch},
+        15000);
+    if (!result.success) {
+        QMessageBox::warning(this,
+                             QStringLiteral("检出失败"),
+                             QStringLiteral("git checkout 执行失败：\n%1")
+                                 .arg(result.standardError));
+        return;
+    }
+
+    QMessageBox::information(this,
+                             QStringLiteral("检出成功"),
+                             QStringLiteral("已将远程分支「%1/%2」检出到本地分支「%3」。")
+                                 .arg(remoteName, remoteBranch, localName.trimmed()));
+    refreshLocalBranches();
+    accept();  // 关闭对话框，让主窗口刷新
 }
 
 void BranchDialog::onLocalTableDoubleClicked(QTableWidgetItem * /*item*/)

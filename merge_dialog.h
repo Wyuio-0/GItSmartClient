@@ -2,7 +2,6 @@
 #define MERGE_DIALOG_H
 
 #include <QDialog>
-#include <QMap>
 
 #include "gitservice.h"
 
@@ -13,9 +12,6 @@ class MergeDialog;
 QT_END_NAMESPACE
 
 class QTableWidgetItem;
-class QListWidget;
-class QTreeWidgetItem;
-class QDialogButtonBox;
 
 class MergeDialog : public QDialog
 {
@@ -28,25 +24,16 @@ public:
     QString selectedBranch() const;
 
 private slots:
-    void onComboViewChanged(int index);
     void onSearchTextChanged();
     void onMergeClicked();
     void onLocalTableDoubleClicked(QTableWidgetItem *item);
-    void onRemoteTreeDoubleClicked(QTreeWidgetItem *item);
 
 private:
-    QListWidget *m_branchList;
-    QDialogButtonBox *m_buttonBox;
     void refreshLocalBranches();
-    void refreshBranchList();
-    void refreshRemoteBranches();
     void applyLocalFilter();
-    void applyRemoteFilter();
 
     Ui::MergeDialog *ui;
     QString m_repoPath;
-    QVector<GitService::BranchInfo> m_localBranches;
-    QMap<QString, QVector<GitService::BranchInfo>> m_remoteBranches;
 };
 
 #endif // MERGE_DIALOG_H

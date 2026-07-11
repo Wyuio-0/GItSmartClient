@@ -106,8 +106,7 @@ public:
 
     // 设置本地分支的上游跟踪（git branch --set-upstream-to=<remote>/<branch>）。
     static Result setUpstreamBranch(const QString &repoPath,
-                                     const QString &remote,
-                                     const QString &branchName);
+                                     const QString &upstreamRef);
 
     // 获取当前分支的上游跟踪（git rev-parse --abbrev-ref --symbolic-full-name @{u}）。
     // 成功返回形如 "origin/main" 的字符串，无上游或失败返回空串。
