@@ -10,26 +10,53 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QEventLoop>
+#include <QSettings>
 #include <QUrl>
 
-static QString g_apiUrl;
-static QString g_apiKey;
-static QString g_model;
-static int     g_timeout = 30;
+namespace {
+constexpr const char *kSettingsGroup = "AI";
+}
 
 void saveAIConfig(const QString &apiUrl, const QString &apiKey,
                   const QString &model, int timeout)
 {
-    g_apiUrl   = apiUrl;
-    g_apiKey   = apiKey;
-    g_model    = model;
-    g_timeout  = timeout;
+    QSettings settings(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    settings.beginGroup(QLatin1String(kSettingsGroup));
+    settings.setValue(QStringLiteral("apiUrl"),   apiUrl);
+    settings.setValue(QStringLiteral("apiKey"),   apiKey);
+    settings.setValue(QStringLiteral("model"),    model);
+    settings.setValue(QStringLiteral("timeout"),  timeout);
+    settings.endGroup();
+    settings.sync();
 }
 
-QString getAIApiUrl()   { return g_apiUrl; }
-QString getAIApiKey()   { return g_apiKey; }
-QString getAIModel()    { return g_model; }
-int     getAITimeout()  { return g_timeout; }
+QString getAIApiUrl()
+{
+    QSettings settings(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    settings.beginGroup(QLatin1String(kSettingsGroup));
+    return settings.value(QStringLiteral("apiUrl")).toString();
+}
+
+QString getAIApiKey()
+{
+    QSettings settings(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    settings.beginGroup(QLatin1String(kSettingsGroup));
+    return settings.value(QStringLiteral("apiKey")).toString();
+}
+
+QString getAIModel()
+{
+    QSettings settings(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    settings.beginGroup(QLatin1String(kSettingsGroup));
+    return settings.value(QStringLiteral("model")).toString();
+}
+
+int getAITimeout()
+{
+    QSettings settings(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    settings.beginGroup(QLatin1String(kSettingsGroup));
+    return settings.value(QStringLiteral("timeout"), 30).toInt();
+}
 
 // ════════════════════════════════════════════════════════════════════════
 //  getFileDiff — 获取文件 diff 或内容

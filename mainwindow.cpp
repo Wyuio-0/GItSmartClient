@@ -1962,7 +1962,10 @@ void MainWindow::setupDecoBackground()
 {
     m_decoBg = new DecoBg(this);
     m_decoBg->attachTo(ui->pageWelcome);
-    // pageWorkspace also gets deco — we'll set it up when switching
+
+    // 工作区页面也需要装饰背景
+    auto *workspaceDeco = new DecoBg(this);
+    workspaceDeco->attachTo(ui->pageWorkspace);
 }
 
 void MainWindow::setupWelcomeContent()
