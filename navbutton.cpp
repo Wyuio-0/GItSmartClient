@@ -3,6 +3,8 @@
 #include "navbutton.h"
 #include "qpainter.h"
 #include "qdebug.h"
+#include <QApplication>
+#include <QPalette>
 
 NavButton::NavButton(QWidget *parent) : QPushButton(parent)
 {
@@ -30,12 +32,15 @@ NavButton::NavButton(QWidget *parent) : QPushButton(parent)
     linePosition = LinePosition_Left;
     lineColor = QColor(0, 187, 158);
 
-    normalBgColor = QColor(0xf8, 0xf2, 0xe6);
-    hoverBgColor = QColor(0xff, 0xe9, 0x5c);
-    checkBgColor = QColor(0x1a, 0x33, 0x00);
-    normalTextColor = QColor(0x1a, 0x33, 0x00);
-    hoverTextColor = QColor(0x1a, 0x33, 0x00);
-    checkTextColor = QColor(0xfc, 0xfa, 0xf5);
+    // 初始色取自系统调色板；实际绘制时会在 paintEvent 中实时读取 palette()，
+    // 因此始终跟随系统主题变化。
+    const QPalette pal = QApplication::palette();
+    normalBgColor = pal.color(QPalette::Button);
+    hoverBgColor = pal.color(QPalette::Highlight);
+    checkBgColor = pal.color(QPalette::Highlight);
+    normalTextColor = pal.color(QPalette::ButtonText);
+    hoverTextColor = pal.color(QPalette::HighlightedText);
+    checkTextColor = pal.color(QPalette::HighlightedText);
 
     normalBgBrush = Qt::NoBrush;
     hoverBgBrush = Qt::NoBrush;
@@ -118,13 +123,15 @@ void NavButton::drawBg(QPainter *painter)
     if (bgBrush != Qt::NoBrush) {
         painter->setBrush(bgBrush);
     } else {
+        // 背景色跟随系统调色板：常态用 Button，悬停/选中用 Highlight。
+        const QPalette pal = palette();
         QColor bgColor;
         if (isChecked()) {
-            bgColor = checkBgColor;
+            bgColor = pal.color(QPalette::Highlight);
         } else if (hover) {
-            bgColor = hoverBgColor;
+            bgColor = pal.color(QPalette::Highlight);
         } else {
-            bgColor = normalBgColor;
+            bgColor = pal.color(QPalette::Button);
         }
         painter->setBrush(bgColor);
     }
@@ -139,14 +146,15 @@ void NavButton::drawText(QPainter *painter)
     painter->save();
     painter->setBrush(Qt::NoBrush);
 
-    //根据当前状态选择对应颜色
+    //根据当前状态选择对应颜色，跟随系统调色板
+    const QPalette pal = palette();
     QColor textColor;
     if (isChecked()) {
-        textColor = checkTextColor;
+        textColor = pal.color(QPalette::HighlightedText);
     } else if (hover) {
-        textColor = hoverTextColor;
+        textColor = pal.color(QPalette::HighlightedText);
     } else {
-        textColor = normalTextColor;
+        textColor = pal.color(QPalette::ButtonText);
     }
 
     QRect textRect = QRect(paddingLeft, paddingTop, width() - paddingLeft - paddingRight, height() - paddingTop - paddingBottom);
@@ -233,7 +241,8 @@ void NavButton::drawTriangle(QPainter *painter)
 
     painter->save();
     painter->setPen(Qt::NoPen);
-    painter->setBrush(triangleColor);
+    // 倒三角在悬停/选中（高亮底）上绘制，使用高亮文字色跟随系统主题。
+    painter->setBrush(palette().color(QPalette::HighlightedText));
 
     //绘制在右侧中间,根据设定的倒三角的边长设定三个点位置
     int width = this->width();

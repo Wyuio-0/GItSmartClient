@@ -131,7 +131,10 @@ MainWindow::MainWindow(QWidget *parent)
     refreshFileTree();
     refreshStatusBar(QStringLiteral("未打开仓库"));
 
-    ui->splitterMain->setSizes({420, 780});
+    ui->splitterMain->setSizes({300, 640, 300});
+    ui->splitterMain->setStretchFactor(0, 0);
+    ui->splitterMain->setStretchFactor(1, 1);
+    ui->splitterMain->setStretchFactor(2, 0);
     ui->frameCommitBar->setVisible(false);
 
     // ── Branch graph view (below history tree) ──
@@ -1168,7 +1171,10 @@ void MainWindow::refreshStatusBar(const QString &operationState)
     }
 
     if (conflicts > 0) {
-        m_operationLabel->setStyleSheet(QStringLiteral("color: #cb5521; font-weight: bold;"));
+        // 冲突警示色随系统主题调整明度，保持可读性。
+        const bool isDark = palette().color(QPalette::Window).lightness() < 128;
+        const QString warnColor = isDark ? QStringLiteral("#ff9a6b") : QStringLiteral("#cb5521");
+        m_operationLabel->setStyleSheet(QStringLiteral("color: %1; font-weight: bold;").arg(warnColor));
         m_operationLabel->setText(QStringLiteral("⚠ 冲突文件：%1 个 — %2").arg(conflicts).arg(m_operationState));
     } else {
         m_operationLabel->setStyleSheet(QString());
@@ -1657,9 +1663,11 @@ void MainWindow::showFileDiff(const QString &filePath)
     }
 
     if (diffText.isEmpty()) {
-        // 严格遵循 git diff：无变更时不显示原文，只给出空提示
+        // 严格遵循 git diff：无变更时不显示原文，只给出空提示（提示色跟随系统占位色）
+        const QString hintColor = palette().color(QPalette::PlaceholderText).name();
         ui->textDiffView->setHtml(
-            QStringLiteral("<div style='color:#999;padding:40px;text-align:center;font-size:13px;'>该文件无变更</div>"));
+            QStringLiteral("<div style='color:%1;padding:40px;text-align:center;font-size:13px;'>该文件无变更</div>")
+                .arg(hintColor));
         return;
     }
 
@@ -1674,6 +1682,23 @@ void MainWindow::showFileDiff(const QString &filePath)
 
 QString MainWindow::formatDiffAsHtml(const QString &diffText) const
 {
+    // 依据系统调色板自适应明暗，颜色随系统主题变化。
+    const QPalette pal = palette();
+    const QColor base = pal.color(QPalette::Base);
+    const QColor text = pal.color(QPalette::Text);
+    const bool isDark = base.lightness() < 128;
+
+    // 语义色（新增/删除）随明暗主题调整明度，保持可读对比度。
+    const QString addFg   = isDark ? QStringLiteral("#7ee787") : QStringLiteral("#116329");
+    const QString addBg   = isDark ? QStringLiteral("#1b3320") : QStringLiteral("#e6ffed");
+    const QString delFg   = isDark ? QStringLiteral("#ff9a9a") : QStringLiteral("#b31d28");
+    const QString delBg   = isDark ? QStringLiteral("#3a1d1f") : QStringLiteral("#ffeef0");
+    const QString hunkFg  = isDark ? QStringLiteral("#d2a8ff") : QStringLiteral("#6f42c1");
+    const QString metaFg  = pal.color(QPalette::PlaceholderText).name();
+    const QString metaBg  = pal.color(QPalette::AlternateBase).name();
+    const QString plainFg = text.name();
+    const QString plainBg = base.name();
+
     QStringList lines = diffText.split(QLatin1Char('\n'));
     QString html;
     html += QStringLiteral(
@@ -1684,19 +1709,19 @@ QString MainWindow::formatDiffAsHtml(const QString &diffText) const
         QString colorStyle;
 
         if (line.startsWith(QLatin1String("diff --git"))) {
-            colorStyle = QStringLiteral("color:#586069;background:#f6f8fa;font-weight:600;");
+            colorStyle = QStringLiteral("color:%1;background:%2;font-weight:600;").arg(metaFg, metaBg);
         } else if (line.startsWith(QLatin1String("index "))
                    || line.startsWith(QLatin1String("--- "))
                    || line.startsWith(QLatin1String("+++ "))) {
-            colorStyle = QStringLiteral("color:#586069;background:#f6f8fa;");
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(metaFg, metaBg);
         } else if (line.startsWith(QLatin1String("@@"))) {
-            colorStyle = QStringLiteral("color:#6f42c1;background:#f8f5ff;");
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(hunkFg, metaBg);
         } else if (line.startsWith(QLatin1Char('+')) && !line.startsWith(QLatin1String("+++"))) {
-            colorStyle = QStringLiteral("color:#22863a;background:#e6ffed;");
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(addFg, addBg);
         } else if (line.startsWith(QLatin1Char('-')) && !line.startsWith(QLatin1String("---"))) {
-            colorStyle = QStringLiteral("color:#b31d28;background:#ffeef0;");
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(delFg, delBg);
         } else {
-            colorStyle = QStringLiteral("color:#24292e;background:#ffffff;");
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(plainFg, plainBg);
         }
 
         html += QStringLiteral("<span style='%1'>%2</span>\n").arg(colorStyle, escaped);
@@ -1723,7 +1748,7 @@ void MainWindow::loadCommitHistory()
         QTreeWidgetItem *item = new QTreeWidgetItem(
             ui->treeHistory,
             QStringList{QStringLiteral("加载提交历史失败")});
-        item->setForeground(0, QBrush(QColor(QStringLiteral("#999"))));
+        item->setForeground(0, QBrush(palette().color(QPalette::PlaceholderText)));
         return;
     }
 
@@ -1731,7 +1756,7 @@ void MainWindow::loadCommitHistory()
         QTreeWidgetItem *item = new QTreeWidgetItem(
             ui->treeHistory,
             QStringList{QStringLiteral("暂无提交记录")});
-        item->setForeground(0, QBrush(QColor(QStringLiteral("#999"))));
+        item->setForeground(0, QBrush(palette().color(QPalette::PlaceholderText)));
         return;
     }
 
@@ -1928,7 +1953,7 @@ void MainWindow::loadRecentRepos()
     if (repos.isEmpty()) {
         auto *hint = new QListWidgetItem(QStringLiteral("（暂无最近仓库）"));
         hint->setFlags(hint->flags() & ~Qt::ItemIsSelectable);
-        hint->setForeground(QBrush(QColor(0xb6, 0xb6, 0xb6)));
+        hint->setForeground(QBrush(palette().color(QPalette::PlaceholderText)));
         m_recentRepoList->addItem(hint);
         return;
     }
@@ -1941,7 +1966,7 @@ void MainWindow::loadRecentRepos()
         auto *item = new QListWidgetItem(label);
         item->setData(Qt::UserRole, repo);
         if (!gitDir.exists()) {
-            item->setForeground(QBrush(QColor(0xb6, 0xb6, 0xb6)));
+            item->setForeground(QBrush(palette().color(QPalette::PlaceholderText)));
         }
         m_recentRepoList->addItem(item);
     }
@@ -2043,7 +2068,7 @@ void MainWindow::setupCustomToolbar()
     m_navBtnBranch = new NavButton(this);
     m_navBtnBranch->setText(QStringLiteral("Branch"));
     m_navBtnBranch->setMinimumHeight(32);
-    m_navBtnBranch->setLineColor(QColor(0x00, 0xbb, 0x9e));
+    m_navBtnBranch->setLineColor(palette().color(QPalette::Highlight));
     m_navBtnBranch->setShowTriangle(true);
     connect(m_navBtnBranch, &QPushButton::clicked, this, [this]() {
         if (m_currentRepoPath.isEmpty()) {
@@ -2063,7 +2088,7 @@ void MainWindow::setupCustomToolbar()
     m_navBtnPush = new NavButton(this);
     m_navBtnPush->setText(QStringLiteral("Push"));
     m_navBtnPush->setMinimumHeight(32);
-    m_navBtnPush->setLineColor(QColor(0xe8, 0x73, 0x4a));
+    m_navBtnPush->setLineColor(palette().color(QPalette::Highlight));
     m_navBtnPush->setShowTriangle(true);
     connect(m_navBtnPush, &QPushButton::clicked, this, [this]() {
         ui->actionPush->trigger();
@@ -2074,7 +2099,7 @@ void MainWindow::setupCustomToolbar()
     m_navBtnFetch = new NavButton(this);
     m_navBtnFetch->setText(QStringLiteral("Fetch"));
     m_navBtnFetch->setMinimumHeight(32);
-    m_navBtnFetch->setLineColor(QColor(0x5b, 0x9b, 0xd5));
+    m_navBtnFetch->setLineColor(palette().color(QPalette::Highlight));
     m_navBtnFetch->setShowTriangle(true);
     connect(m_navBtnFetch, &QPushButton::clicked, this, [this]() {
         ui->actionFetch->trigger();
@@ -2085,7 +2110,7 @@ void MainWindow::setupCustomToolbar()
     m_navBtnPull = new NavButton(this);  // reusing m_navBtnPull for merge position
     m_navBtnPull->setText(QStringLiteral("Merge"));
     m_navBtnPull->setMinimumHeight(32);
-    m_navBtnPull->setLineColor(QColor(0x9b, 0x59, 0xb6));
+    m_navBtnPull->setLineColor(palette().color(QPalette::Highlight));
     m_navBtnPull->setShowTriangle(true);
     connect(m_navBtnPull, &QPushButton::clicked, this, [this]() {
         ui->actionMerge->trigger();
@@ -2096,7 +2121,7 @@ void MainWindow::setupCustomToolbar()
     m_navBtnRemote = new NavButton(this);  // reusing m_navBtnRemote for pull position
     m_navBtnRemote->setText(QStringLiteral("Pull"));
     m_navBtnRemote->setMinimumHeight(32);
-    m_navBtnRemote->setLineColor(QColor(0xf0, 0xa0, 0x60));
+    m_navBtnRemote->setLineColor(palette().color(QPalette::Highlight));
     m_navBtnRemote->setShowTriangle(true);
     connect(m_navBtnRemote, &QPushButton::clicked, this, [this]() {
         ui->actionPull->trigger();
@@ -2321,14 +2346,18 @@ QIcon MainWindow::makeStatusIcon(FileState state, bool selected) const
     p.setRenderHint(QPainter::Antialiasing);
 
     QColor fillColor;
-    QColor borderColor(0x1a, 0x33, 0x00);
+    // 轮廓与对勾使用系统文本色，深浅主题下均可见。
+    const QColor borderColor = palette().color(QPalette::WindowText);
+    const QColor accent = palette().color(QPalette::Highlight);
 
     switch (state) {
     case FileState::Modified:
-        fillColor = selected ? QColor(0xff, 0xe9, 0x5c) : QColor(0xff, 0xe9, 0x5c, 120);
+        fillColor = accent;
+        fillColor.setAlpha(selected ? 255 : 120);
         break;
     case FileState::Untracked:
-        fillColor = selected ? QColor(0xd5, 0xf5, 0xc2) : QColor(0xd5, 0xf5, 0xc2, 80);
+        fillColor = accent;
+        fillColor.setAlpha(selected ? 160 : 80);
         break;
     case FileState::Clean:
         fillColor = Qt::transparent;
@@ -2361,9 +2390,12 @@ QIcon MainWindow::makeGitStatusIcon(const GitService::FileStatus &status) const
     const QChar x = status.xStatus.toUpper();
     const QChar y = status.yStatus.toUpper();
 
+    // 无变更 / 默认空心圈使用系统占位色，随主题变化。
+    const QColor neutralOutline = palette().color(QPalette::PlaceholderText);
+
     // Unmodified (clean tracked)
     if (status.xStatus.isSpace() && status.yStatus.isSpace()) {
-        p.setPen(QPen(QColor(0xb6, 0xb6, 0xb6), 1.2));
+        p.setPen(QPen(neutralOutline, 1.2));
         p.setBrush(Qt::NoBrush);
         p.drawEllipse(QPointF(sz / 2.0, sz / 2.0), sz / 2.0 - 2, sz / 2.0 - 2);
         p.end();
@@ -2430,7 +2462,7 @@ QIcon MainWindow::makeGitStatusIcon(const GitService::FileStatus &status) const
     }
 
     // Default: hollow
-    p.setPen(QPen(QColor(0xb6, 0xb6, 0xb6), 1.2));
+    p.setPen(QPen(neutralOutline, 1.2));
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(QPointF(sz / 2.0, sz / 2.0), sz / 2.0 - 2, sz / 2.0 - 2);
     p.end();

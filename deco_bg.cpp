@@ -1,6 +1,7 @@
 #include "deco_bg.h"
 #include <QPainter>
 #include <QPainterPath>
+#include <QPalette>
 #include <QResizeEvent>
 
 DecoBg::DecoBg(QWidget *parent)
@@ -37,21 +38,29 @@ void DecoBg::paintEvent(QPaintEvent *)
     const int w = width();
     const int h = height();
 
-    // Fill entire area with warm cream
-    painter.setBrush(QColor(0xfe, 0xfa, 0xf5));
+    // 背景填充跟随系统窗口色（深浅主题自适应）
+    const QPalette pal = palette();
+    const QColor windowColor = pal.color(QPalette::Window);
+    painter.setBrush(windowColor);
     painter.drawRect(rect());
 
-    // ---- Soft warm corner accents ----
+    // ---- 柔和角落光晕：由系统高亮色淡淡透出 ----
+    QColor accent = pal.color(QPalette::Highlight);
+    const auto glow = [&accent](int alpha) {
+        QColor c = accent;
+        c.setAlpha(alpha);
+        return c;
+    };
     struct Corner {
         int cx, cy, rx, ry;
         float rot;
         QColor color;
     };
     const Corner corners[] = {
-        {-30, -20, 260, 180, -10.0f, QColor(0xff, 0xec, 0xd2, 80)},
-        {w - 100, -15, 240, 170, 12.0f,  QColor(0xff, 0xf5, 0xd6, 75)},
-        {-40, h - 150, 220, 160, 8.0f,   QColor(0xf0, 0xfa, 0xe8, 70)},
-        {w - 90, h - 160, 250, 180, -14.0f, QColor(0xfc, 0xf0, 0xf5, 75)},
+        {-30, -20, 260, 180, -10.0f, glow(22)},
+        {w - 100, -15, 240, 170, 12.0f,  glow(16)},
+        {-40, h - 150, 220, 160, 8.0f,   glow(18)},
+        {w - 90, h - 160, 250, 180, -14.0f, glow(14)},
     };
     for (const auto &c : corners) {
         painter.save();
@@ -73,7 +82,8 @@ void DecoBg::paintEvent(QPaintEvent *)
     painter.translate(cx, cy);
     painter.scale(scale, scale);
 
-    QColor ink(0x1a, 0x33, 0x00, 18); // forest ink, very faint
+    QColor ink = pal.color(QPalette::WindowText); // 跟随系统文字色
+    ink.setAlpha(18);                              // 极淡水印效果
     painter.setBrush(ink);
     painter.setPen(QPen(ink, 8));
 
@@ -117,7 +127,7 @@ void DecoBg::paintEvent(QPaintEvent *)
 
     // Extra flair: small tag/label off to the side
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(0xd5, 0xf5, 0xc2, 35));
+    painter.setBrush(glow(35));
     painter.drawRoundedRect(QRectF(260, -30, 70, 40), 10, 10);
 
     painter.restore();
