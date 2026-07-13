@@ -127,6 +127,17 @@ public:
     // 检查是否存在未完成的合并（MERGE_HEAD 是否存在）。
     static bool isMergeInProgress(const QString &repoPath);
 
+    // 列出当前处于冲突（未合并）状态的文件（git diff --name-only --diff-filter=U）。
+    // 成功时 files 为冲突文件相对路径列表；无冲突时为空列表。
+    static Result listConflictedFiles(const QString &repoPath, QStringList *files);
+
+    // 是否存在任何冲突（未合并）文件。
+    static bool hasConflicts(const QString &repoPath);
+
+    // 读取冲突文件在工作区中的完整内容（含 <<<<<<< / ======= / >>>>>>> 标记）。
+    // 返回文件原始文本；读取失败返回空串。
+    static QString getConflictContent(const QString &repoPath, const QString &filePath);
+
     // 从远端拉取更新（git pull <remote> <branch>）。
     // 不传参数时使用当前分支的上游跟踪。
     static Result pullBranch(const QString &repoPath,

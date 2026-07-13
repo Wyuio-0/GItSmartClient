@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QMap>
 #include <QProcess>
@@ -722,6 +723,60 @@ bool GitService::isMergeInProgress(const QString &repoPath)
                     QStringLiteral("MERGE_HEAD")},
         3000);
     return result.success;
+}
+
+GitService::Result GitService::listConflictedFiles(const QString &repoPath,
+                                                    QStringList *files)
+{
+    if (files != nullptr) {
+        files->clear();
+    }
+    Result result;
+    if (repoPath.isEmpty()) {
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+    // git diff --name-only --diff-filter=U 列出未合并（冲突）文件。
+    result = runGitCommand(repoPath,
+                           QStringList{QStringLiteral("diff"),
+                                       QStringLiteral("--name-only"),
+                                       QStringLiteral("--diff-filter=U")},
+                           5000);
+    if (!result.success || files == nullptr) {
+        return result;
+    }
+    const QStringList lines = result.standardOutput.split(QLatin1Char('\n'),
+                                                          Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const QString trimmed = line.trimmed();
+        if (!trimmed.isEmpty()) {
+            files->append(trimmed);
+        }
+    }
+    return result;
+}
+
+bool GitService::hasConflicts(const QString &repoPath)
+{
+    QStringList files;
+    const Result result = listConflictedFiles(repoPath, &files);
+    return result.success && !files.isEmpty();
+}
+
+QString GitService::getConflictContent(const QString &repoPath,
+                                       const QString &filePath)
+{
+    if (repoPath.isEmpty() || filePath.isEmpty()) {
+        return QString();
+    }
+    QFile file(repoPath + QLatin1Char('/') + filePath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return QString();
+    }
+    const QString content = QString::fromUtf8(file.readAll());
+    file.close();
+    return content;
 }
 
 GitService::Result GitService::pullBranch(const QString &repoPath,

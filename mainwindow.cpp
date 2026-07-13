@@ -17,6 +17,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QBrush>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -43,6 +44,7 @@
 #include <QVBoxLayout>
 #include <QTreeWidgetItem>
 #include <QTreeWidget>
+#include <QUrl>
 #include <QWindow>
 
 namespace {
@@ -416,7 +418,11 @@ void MainWindow::setupConnections()
                 || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
                 QMessageBox::warning(this,
                                      QStringLiteral("合并产生冲突"),
-                                     QStringLiteral("合并「%1」时产生了冲突，请手动解决冲突后再提交。\n\n"
+                                     QStringLiteral("合并「%1」时产生了冲突。\n\n"
+                                                    "冲突文件已在左侧文件列表中以「⚠ 冲突」标出：\n"
+                                                    "· 单击文件可在右侧预览区查看冲突内容（绿色=我们的，蓝色=他们的）\n"
+                                                    "· 右键冲突文件可选择『使用我们的/他们的版本』『手动编辑』或『标记为已解决』\n"
+                                                    "· 全部解决并暂存后，填写提交信息点击提交即可完成合并\n\n"
                                                     "冲突详情：\n%2")
                                          .arg(branch, errorMsg));
                 refreshStatusBar(QStringLiteral("合并冲突：%1").arg(branch));
@@ -553,7 +559,11 @@ void MainWindow::setupConnections()
                 || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
                 QMessageBox::warning(this,
                                      QStringLiteral("拉取产生冲突"),
-                                     QStringLiteral("从「%1/%2」拉取时产生了冲突，请手动解决冲突后再提交。\n\n"
+                                     QStringLiteral("从「%1/%2」拉取时产生了冲突。\n\n"
+                                                    "冲突文件已在左侧文件列表中以「⚠ 冲突」标出：\n"
+                                                    "· 单击文件可在右侧预览区查看冲突内容（绿色=我们的，蓝色=他们的）\n"
+                                                    "· 右键冲突文件可选择『使用我们的/他们的版本』『手动编辑』或『标记为已解决』\n"
+                                                    "· 全部解决并暂存后，填写提交信息点击提交即可完成合并\n\n"
                                                     "冲突详情：\n%3")
                                          .arg(remoteName, remoteBranch, errorMsg));
                 refreshStatusBar(QStringLiteral("Pull 冲突：%1/%2").arg(remoteName, remoteBranch));
@@ -881,6 +891,14 @@ QString MainWindow::describeStatus(const GitService::FileStatus &status) const
     // 无变更的已跟踪文件
     if (status.xStatus.isSpace() && status.yStatus.isSpace()) {
         return QStringLiteral("无变更");
+    }
+    // 冲突（未合并）文件优先给出醒目文案，便于用户识别。
+    const QChar x = status.xStatus.toUpper();
+    const QChar y = status.yStatus.toUpper();
+    if (x == QLatin1Char('U') || y == QLatin1Char('U')
+        || (x == QLatin1Char('A') && y == QLatin1Char('A'))
+        || (x == QLatin1Char('D') && y == QLatin1Char('D'))) {
+        return QStringLiteral("⚠ 冲突");
     }
     // 用 X/Y 的字符表达：X 表示暂存区变更，Y 表示工作树变更。
     QString xStr = status.xStatus.isSpace() ? QStringLiteral(" ") : QString(status.xStatus);
@@ -1288,11 +1306,18 @@ void MainWindow::onRefreshFileStatus()
         return;
     }
 
-    // 先把工作区所有变更（新增/修改/删除）纳入暂存区，再读取最新状态。
-    // 这样文件状态中能准确反映当前仓库中所有"已暂存"或"未跟踪"的文件。
-    const GitService::Result addResult = GitService::addAll(m_currentRepoPath);
-    if (!addResult.success) {
-        refreshStatusBar(QStringLiteral("git add . 失败：%1").arg(addResult.standardError));
+    // 冲突/合并进行中时，绝不能自动 git add .：那会把带冲突标记的文件暂存、
+    // 清除其未合并（UU）状态，导致用户永远看不到、也无法手动解决冲突。
+    // 仅在没有合并进行、且没有冲突文件时，才沿用既有的"自动暂存全部变更"行为。
+    const bool mergeInProgress = GitService::isMergeInProgress(m_currentRepoPath);
+    const bool hasConflicts = mergeInProgress || GitService::hasConflicts(m_currentRepoPath);
+    if (!hasConflicts) {
+        // 先把工作区所有变更（新增/修改/删除）纳入暂存区，再读取最新状态。
+        // 这样文件状态中能准确反映当前仓库中所有"已暂存"或"未跟踪"的文件。
+        const GitService::Result addResult = GitService::addAll(m_currentRepoPath);
+        if (!addResult.success) {
+            refreshStatusBar(QStringLiteral("git add . 失败：%1").arg(addResult.standardError));
+        }
     }
 
     QString errorHint;
@@ -1457,12 +1482,17 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
     QAction *actionResolve = nullptr;
     QAction *actionUseOurs = nullptr;
     QAction *actionUseTheirs = nullptr;
+    QAction *actionEditFile = nullptr;
+    QAction *actionAbortMerge = nullptr;
 
     if (isConflict) {
         menu.addAction(QStringLiteral("── 冲突解决 ──"))->setEnabled(false);
-        actionResolve = menu.addAction(QStringLiteral("标记为已解决"));
-        actionUseOurs = menu.addAction(QStringLiteral("使用我们的版本"));
-        actionUseTheirs = menu.addAction(QStringLiteral("使用他们的版本"));
+        actionUseOurs = menu.addAction(QStringLiteral("使用我们的版本 (ours)"));
+        actionUseTheirs = menu.addAction(QStringLiteral("使用他们的版本 (theirs)"));
+        actionEditFile = menu.addAction(QStringLiteral("在编辑器中打开手动编辑…"));
+        actionResolve = menu.addAction(QStringLiteral("标记为已解决 (git add)"));
+        menu.addSeparator();
+        actionAbortMerge = menu.addAction(QStringLiteral("中止合并 (放弃所有冲突)"));
     } else {
         if (hasWorkTreeChanges) {
             actionStage = menu.addAction(QStringLiteral("暂存此文件"));
@@ -1551,6 +1581,35 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
         } else {
             QMessageBox::warning(this, QStringLiteral("操作失败"), r.standardError);
         }
+    } else if (chosen == actionEditFile) {
+        // 用系统默认编辑器打开冲突文件，供用户手动删除标记并保留想要的内容。
+        const QString fullPath = m_currentRepoPath + QLatin1Char('/') + path;
+        const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(fullPath));
+        if (opened) {
+            refreshStatusBar(QStringLiteral("已在外部编辑器打开：%1（编辑保存后请右键『标记为已解决』）").arg(path));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("无法打开"),
+                QStringLiteral("无法用系统默认程序打开该文件：\n%1").arg(fullPath));
+        }
+    } else if (chosen == actionAbortMerge) {
+        const QMessageBox::StandardButton confirm = QMessageBox::question(
+            this,
+            QStringLiteral("确认中止合并"),
+            QStringLiteral("将执行 git merge --abort，放弃本次合并并回到合并前状态。\n"
+                           "所有冲突处理都会丢失，确定继续吗？"),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (confirm != QMessageBox::Yes) {
+            return;
+        }
+        const GitService::Result r = GitService::abortMerge(m_currentRepoPath);
+        if (r.success) {
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已中止合并，仓库已回到合并前状态。"));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("中止合并失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
     } else if (chosen == actionDiscard) {
         const QMessageBox::StandardButton confirm = QMessageBox::question(
             this,
@@ -1621,13 +1680,31 @@ void MainWindow::showFileDiff(const QString &filePath)
 
     // ── frontend: 检查是否为未跟踪文件，是则直接显示内容 ──
     bool isUntracked = false;
+    bool isConflicted = false;
     for (const GitService::FileStatus &s : m_cachedStatus) {
-        if (s.path == filePath
-            && s.xStatus == QLatin1Char('?')
-            && s.yStatus == QLatin1Char('?')) {
-            isUntracked = true;
-            break;
+        if (s.path != filePath) {
+            continue;
         }
+        if (s.xStatus == QLatin1Char('?') && s.yStatus == QLatin1Char('?')) {
+            isUntracked = true;
+        }
+        const QChar x = s.xStatus.toUpper();
+        const QChar y = s.yStatus.toUpper();
+        if (x == QLatin1Char('U') || y == QLatin1Char('U')
+            || (x == QLatin1Char('A') && y == QLatin1Char('A'))
+            || (x == QLatin1Char('D') && y == QLatin1Char('D'))) {
+            isConflicted = true;
+        }
+        break;
+    }
+
+    // 冲突文件：显示工作区内容，并高亮 <<<<<<< / ======= / >>>>>>> 三段标记，
+    // 便于用户直观看到"我们的"与"他们的"两个版本并手动选择。
+    if (isConflicted) {
+        const QString content = GitService::getConflictContent(m_currentRepoPath, filePath);
+        ui->labelPreviewFileName->setText(filePath + QStringLiteral("  (冲突 — 请解决)"));
+        ui->textDiffView->setHtml(formatConflictAsHtml(content));
+        return;
     }
 
     if (isUntracked) {
@@ -1720,6 +1797,62 @@ QString MainWindow::formatDiffAsHtml(const QString &diffText) const
             colorStyle = QStringLiteral("color:%1;background:%2;").arg(addFg, addBg);
         } else if (line.startsWith(QLatin1Char('-')) && !line.startsWith(QLatin1String("---"))) {
             colorStyle = QStringLiteral("color:%1;background:%2;").arg(delFg, delBg);
+        } else {
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(plainFg, plainBg);
+        }
+
+        html += QStringLiteral("<span style='%1'>%2</span>\n").arg(colorStyle, escaped);
+    }
+
+    html += QStringLiteral("</pre>");
+    return html;
+}
+
+QString MainWindow::formatConflictAsHtml(const QString &content) const
+{
+    // 依据系统调色板自适应明暗。
+    const QPalette pal = palette();
+    const QColor base = pal.color(QPalette::Base);
+    const QColor text = pal.color(QPalette::Text);
+    const bool isDark = base.lightness() < 128;
+
+    // "我们的"版本用绿色系，"他们的"版本用蓝色系，标记行用高亮背景。
+    const QString oursFg   = isDark ? QStringLiteral("#7ee787") : QStringLiteral("#116329");
+    const QString oursBg   = isDark ? QStringLiteral("#16281c") : QStringLiteral("#e6ffed");
+    const QString theirsFg = isDark ? QStringLiteral("#79c0ff") : QStringLiteral("#0a3069");
+    const QString theirsBg = isDark ? QStringLiteral("#0d2136") : QStringLiteral("#e7f0ff");
+    const QString markFg   = isDark ? QStringLiteral("#ffa657") : QStringLiteral("#953800");
+    const QString markBg   = pal.color(QPalette::AlternateBase).name();
+    const QString plainFg  = text.name();
+    const QString plainBg  = base.name();
+
+    QString html;
+    html += QStringLiteral(
+        "<pre style='margin:0;font-family:Consolas,Courier New,monospace;font-size:13px;line-height:1.6;'>");
+
+    // region: 0=正常, 1=我们的(ours), 2=他们的(theirs)
+    int region = 0;
+    const QStringList lines = content.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const QString escaped = line.toHtmlEscaped();
+        QString colorStyle;
+
+        if (line.startsWith(QLatin1String("<<<<<<<"))) {
+            region = 1;
+            colorStyle = QStringLiteral("color:%1;background:%2;font-weight:600;").arg(markFg, markBg);
+        } else if (line.startsWith(QLatin1String("|||||||"))) {
+            // diff3 风格的共同祖先分隔，视为标记行。
+            colorStyle = QStringLiteral("color:%1;background:%2;font-weight:600;").arg(markFg, markBg);
+        } else if (line.startsWith(QLatin1String("======="))) {
+            region = 2;
+            colorStyle = QStringLiteral("color:%1;background:%2;font-weight:600;").arg(markFg, markBg);
+        } else if (line.startsWith(QLatin1String(">>>>>>>"))) {
+            region = 0;
+            colorStyle = QStringLiteral("color:%1;background:%2;font-weight:600;").arg(markFg, markBg);
+        } else if (region == 1) {
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(oursFg, oursBg);
+        } else if (region == 2) {
+            colorStyle = QStringLiteral("color:%1;background:%2;").arg(theirsFg, theirsBg);
         } else {
             colorStyle = QStringLiteral("color:%1;background:%2;").arg(plainFg, plainBg);
         }

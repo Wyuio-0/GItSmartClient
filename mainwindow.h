@@ -112,6 +112,7 @@ private:
     void onCloseDiffView();
     void showFileDiff(const QString &filePath);
     QString formatDiffAsHtml(const QString &diffText) const;
+    QString formatConflictAsHtml(const QString &content) const;
     void loadCommitHistory();
     void onRefreshHistory();
 
