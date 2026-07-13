@@ -94,7 +94,8 @@ QString getFileDiff(const QString &repoPath, const QString &filePath)
 QString askAI(const QString &apiUrl,
               const QString &apiKey,
               const QString &model,
-              const QString &message)
+              const QString &message,
+              int timeoutMs)
 {
     QJsonObject userMsg;
     userMsg["role"] = "user";
@@ -112,7 +113,7 @@ QString askAI(const QString &apiUrl,
     QNetworkRequest request{QUrl(apiUrl)};
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("Authorization", ("Bearer " + apiKey).toUtf8());
-    request.setTransferTimeout(30000);
+    request.setTransferTimeout(timeoutMs > 0 ? timeoutMs : 30000);
 
     QNetworkAccessManager manager;
     QNetworkReply *reply = manager.post(request, requestData);

@@ -727,7 +727,7 @@ void MainWindow::setupConnections()
 
         refreshStatusBar(QStringLiteral("AI 生成中..."));
 
-        QString result = askAI(apiUrl, apiKey, model, prompt);
+        QString result = askAI(apiUrl, apiKey, model, prompt, getAITimeout() * 1000);
 
         if (result.isEmpty()) {
             QMessageBox::warning(this,
@@ -795,7 +795,7 @@ void MainWindow::setupConnections()
 
         refreshStatusBar(QStringLiteral("AI 审查中..."));
 
-        QString result = askAI(apiUrl, apiKey, model, prompt);
+        QString result = askAI(apiUrl, apiKey, model, prompt, getAITimeout() * 1000);
 
         if (result.isEmpty()) {
             QMessageBox::warning(this, QStringLiteral("审查失败"),

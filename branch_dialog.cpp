@@ -414,7 +414,7 @@ void BranchDialog::onSetUpstreamClicked()
     }
 
     const GitService::Result result = GitService::setUpstreamBranch(
-        m_repoPath, remoteBranch);
+        m_repoPath, remoteBranch, branch);
     if (!result.success) {
         const QString errorMsg = result.standardError;
         if (errorMsg.contains(QStringLiteral("does not exist"), Qt::CaseInsensitive)) {

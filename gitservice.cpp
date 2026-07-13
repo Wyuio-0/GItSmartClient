@@ -522,6 +522,10 @@ GitService::Result GitService::listBranches(const QString &repoPath,
         if (name.isEmpty()) {
             continue;
         }
+        // 跳过符号引用行，如 "remotes/origin/HEAD -> origin/main"，避免生成伪分支条目。
+        if (name.contains(QStringLiteral(" -> "))) {
+            continue;
+        }
         // 当前分支标记：* 开头
         if (name.startsWith(QLatin1Char('*'))) {
             info.isCurrent = true;
@@ -617,7 +621,8 @@ GitService::Result GitService::pushBranch(const QString &repoPath,
 }
 
 GitService::Result GitService::setUpstreamBranch(const QString &repoPath,
-                                                   const QString &upstreamRef)
+                                                   const QString &upstreamRef,
+                                                   const QString &localBranch)
 {
     if (repoPath.isEmpty()) {
         Result result;
@@ -625,10 +630,14 @@ GitService::Result GitService::setUpstreamBranch(const QString &repoPath,
         result.standardError = QStringLiteral("当前未打开仓库。");
         return result;
     }
-    return runGitCommand(repoPath,
-                         QStringList{QStringLiteral("branch"),
-                                     QStringLiteral("--set-upstream-to"),
-                                     upstreamRef.trimmed()});
+    // 显式传入本地分支时，将上游设置到该分支；否则沿用默认（当前 HEAD 分支）。
+    QStringList args{QStringLiteral("branch"),
+                     QStringLiteral("--set-upstream-to"),
+                     upstreamRef.trimmed()};
+    if (!localBranch.trimmed().isEmpty()) {
+        args << localBranch.trimmed();
+    }
+    return runGitCommand(repoPath, args);
 }
 
 QString GitService::getCurrentUpstream(const QString &repoPath)

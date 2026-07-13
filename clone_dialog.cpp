@@ -105,12 +105,14 @@ void CloneDialog::onCloneClicked()
     QCoreApplication::processEvents();
 
     GitService service;
+    // 克隆可能耗时较久（大仓库 / 慢网络），使用 10 分钟超时，避免被默认 30 秒杀掉。
     const GitService::Result result = service.runGitCommand(QString(),
                                                              QStringList{
                                                                  QStringLiteral("clone"),
                                                                  url,
                                                                  target
-                                                             });
+                                                             },
+                                                             600000);
 
     ui->buttonClone->setEnabled(true);
     ui->buttonCancel->setEnabled(true);
