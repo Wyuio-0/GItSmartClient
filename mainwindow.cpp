@@ -30,6 +30,7 @@
 #include <QListWidget>
 #include <QMap>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
@@ -82,23 +83,30 @@ MainWindow::MainWindow(QWidget *parent)
     , m_progressBar(nullptr)
 {
     ui->setupUi(this);
-    resize(1280, 820);
+    resize(1360, 860);
+
+    // 新版界面：使用自绘的顶部标题栏 + 工具条 + 侧边栏，隐藏系统菜单栏与原生工具栏。
+    // 相关 QAction 依旧保留并连接，供自绘按钮/弹出菜单触发。
+    menuBar()->setVisible(false);
+    ui->toolBarMain->setVisible(false);
 
     m_remoteAction = new QAction(QStringLiteral("Remote"), this);
     ui->toolBarMain->insertAction(ui->actionPush, m_remoteAction);
     ui->actionSwitchBranch->setText(QStringLiteral("Branch"));
 
+    // 文件列表底部：未提交计数 + 刷新按钮，插入到提交卡片之前。
     m_refreshButton = new QPushButton(QStringLiteral("刷新"), this);
     auto *filesFooter = new QWidget(this);
     auto *filesFooterLayout = new QHBoxLayout(filesFooter);
     filesFooterLayout->setContentsMargins(0, 0, 0, 0);
     filesFooterLayout->setSpacing(8);
+    const int countIndex = ui->verticalLayoutFiles->indexOf(ui->labelUncommittedCount);
     ui->verticalLayoutFiles->removeWidget(ui->labelUncommittedCount);
     ui->labelUncommittedCount->setParent(filesFooter);
     filesFooterLayout->addWidget(ui->labelUncommittedCount);
     filesFooterLayout->addStretch();
     filesFooterLayout->addWidget(m_refreshButton);
-    ui->verticalLayoutFiles->addWidget(filesFooter);
+    ui->verticalLayoutFiles->insertWidget(countIndex < 0 ? 0 : countIndex, filesFooter);
 
     // 防抖计时器：避免频繁/连续的焦点变化导致重复刷新。
     m_debounceTimer = new QTimer(this);
@@ -750,77 +758,18 @@ void MainWindow::setupConnections()
         }
     });
 
-    // ── AI 代码审查 ──
-    QAction *actReviewCode = new QAction(QStringLiteral("AI 审查"), this);
-    ui->toolBarMain->addAction(actReviewCode);
-
-    connect(actReviewCode, &QAction::triggered, this, [this]() {
-        if (m_currentRepoPath.isEmpty()) {
-            refreshStatusBar(QStringLiteral("请先打开仓库"));
-            return;
-        }
-
-        // 收集变更文件及其 diff
-        QStringList changedFiles;
-        QStringList fileDiffs;
-        for (const GitService::FileStatus &s : m_cachedStatus) {
-            if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
-                continue;
-            if (s.xStatus.isSpace() && s.yStatus.isSpace())
-                continue;
-            changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
-            QString diff = getFileDiff(m_currentRepoPath, s.path);
-            if (!diff.isEmpty())
-                fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
-        }
-
-        if (changedFiles.isEmpty()) {
-            refreshStatusBar(QStringLiteral("没有变更文件可供审查"));
-            return;
-        }
-
-        QString apiUrl = getAIApiUrl();
-        QString apiKey = getAIApiKey();
-        QString model  = getAIModel();
-
-        if (apiUrl.isEmpty() || apiKey.isEmpty()) {
-            QMessageBox::information(this, QStringLiteral("AI 未配置"),
-                QStringLiteral("请先在 文件 → AI 设置 中填写 API 信息并保存。"));
-            return;
-        }
-
-        QString prompt = QStringLiteral(
-            "你是一个代码审查助手。审查以下代码变更，检查：\n"
-            "1. 遗留调试代码（TODO、FIXME、注释掉的代码）\n"
-            "2. 安全风险（硬编码密码、SQL注入等）\n"
-            "3. 逻辑错误（空指针、数组越界等）\n"
-            "4. 性能问题\n"
-            "5. 代码风格\n\n"
-            "按格式输出：\n"
-            "[CRITICAL] 问题描述\n[WARNING] 问题描述\n[SUGGESTION] 问题描述\n\n"
-            "变更文件：\n%1\n\n"
-            "文件差异 / 内容：\n%2")
-            .arg(changedFiles.join(QStringLiteral("\n")),
-                 fileDiffs.join(QStringLiteral("\n\n")));
-
-        refreshStatusBar(QStringLiteral("AI 审查中..."));
-
-        QString result = askAI(apiUrl, apiKey, model, prompt, getAITimeout() * 1000);
-
-        if (result.isEmpty()) {
-            QMessageBox::warning(this, QStringLiteral("审查失败"),
-                QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
-            refreshStatusBar(QStringLiteral("AI 审查失败"));
-        } else {
-            QMessageBox::information(this, QStringLiteral("AI 代码审查结果"), result);
-            refreshStatusBar(QStringLiteral("AI 代码审查完成"));
-        }
-    });
-
     connect(ui->buttonOpenRepoWelcome, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);
     connect(ui->buttonInitRepoWelcome, &QPushButton::clicked, this, &MainWindow::initRepository);
     connect(ui->buttonCloneRepoWelcome, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
     connect(ui->buttonCommit, &QPushButton::clicked, this, &MainWindow::onCommit);
+
+    // ── 侧边栏：仓库操作 ──
+    connect(ui->sideOpenRepo, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);
+    connect(ui->sideInitRepo, &QPushButton::clicked, this, &MainWindow::initRepository);
+    connect(ui->sideCloneRepo, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
+
+    setupSidebarNav();
+    setupHeaderBar();
 
     if (m_refreshButton != nullptr) {
         connect(m_refreshButton, &QPushButton::clicked, this, &MainWindow::onRefreshFileStatus);
@@ -1357,6 +1306,7 @@ void MainWindow::onRefreshFileStatus()
     refreshFileTree();
     refreshHistoryView();
     refreshGraphView();
+    updateHeaderInfo();
 }
 
 void MainWindow::onCommit()
@@ -1653,14 +1603,15 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
 
 void MainWindow::onCloseDiffView()
 {
-    if (ui->stackedRightPanel != nullptr) {
-        ui->stackedRightPanel->setCurrentWidget(ui->pageHistoryView);
-    }
+    // 差分カラムは常时显示，关闭时清空内容并给出占位提示。
     if (ui->labelPreviewFileName != nullptr) {
         ui->labelPreviewFileName->clear();
     }
     if (ui->textDiffView != nullptr) {
-        ui->textDiffView->clear();
+        const QString hintColor = palette().color(QPalette::PlaceholderText).name();
+        ui->textDiffView->setHtml(
+            QStringLiteral("<div style='color:%1;padding:40px;text-align:center;"
+                           "font-size:13px;'>选择左侧文件查看差异</div>").arg(hintColor));
     }
 }
 
@@ -1669,13 +1620,11 @@ void MainWindow::showFileDiff(const QString &filePath)
     if (m_currentRepoPath.isEmpty()) {
         return;
     }
-    if (ui->stackedRightPanel == nullptr || ui->textDiffView == nullptr
-        || ui->labelPreviewFileName == nullptr) {
+    if (ui->textDiffView == nullptr || ui->labelPreviewFileName == nullptr) {
         return;
     }
 
-    // 切换到 Diff 视图
-    ui->stackedRightPanel->setCurrentWidget(ui->pageFilePreview);
+    // 差分カラムに表示（常时显示，无需切换页）
     ui->labelPreviewFileName->setText(filePath);
 
     // ── frontend: 检查是否为未跟踪文件，是则直接显示内容 ──
@@ -1946,8 +1895,10 @@ void MainWindow::onCommitDoubleClicked(QTreeWidgetItem *item)
         m_currentRepoPath,
         QStringList{QStringLiteral("show"), QStringLiteral("--no-color"), hash});
 
-    if (ui->stackedRightPanel != nullptr && ui->textDiffView != nullptr) {
-        ui->stackedRightPanel->setCurrentWidget(ui->pageFilePreview);
+    if (ui->textDiffView != nullptr) {
+        if (ui->labelPreviewFileName != nullptr) {
+            ui->labelPreviewFileName->setText(QStringLiteral("提交 %1").arg(hash));
+        }
         if (result.success && !result.standardOutput.isEmpty()) {
             ui->textDiffView->setPlainText(result.standardOutput);
         } else {
@@ -2193,94 +2144,420 @@ void MainWindow::setupWelcomeContent()
 
 void MainWindow::setupCustomToolbar()
 {
-    // Replace QActions in toolbar with NavButtons for the doodle theme look.
-    // We keep the QActions for menu items, but replace toolbar buttons.
-    ui->toolBarMain->clear();
+    // 新版顶部彩色工具条：每个按钮触发对应的 QAction / 槽函数。
+    // 通过 objectName 给按钮上色（见 style.qss）。
+    ui->btnTbCommit->setObjectName(QStringLiteral("btnTbCommit"));
 
-    // ── Branch button (teal line) ──
-    m_navBtnBranch = new NavButton(this);
-    m_navBtnBranch->setText(QStringLiteral("Branch"));
-    m_navBtnBranch->setMinimumHeight(32);
-    m_navBtnBranch->setLineColor(palette().color(QPalette::Highlight));
-    m_navBtnBranch->setShowTriangle(true);
-    connect(m_navBtnBranch, &QPushButton::clicked, this, [this]() {
+    connect(ui->btnTbCommit, &QToolButton::clicked, this, [this]() {
         if (m_currentRepoPath.isEmpty()) {
-            QMessageBox::information(this,
-                                     QStringLiteral("未打开仓库"),
+            QMessageBox::information(this, QStringLiteral("未打开仓库"),
                                      QStringLiteral("请先打开一个 Git 仓库。"));
             return;
         }
-        BranchDialog dialog(m_currentRepoPath, this);
-        if (dialog.exec() == QDialog::Accepted) {
+        // 聚焦提交输入框，方便直接填写提交信息
+        ui->editCommitMessage->setFocus();
+    });
+    connect(ui->btnTbPull, &QToolButton::clicked, this, [this]() { ui->actionPull->trigger(); });
+    connect(ui->btnTbPush, &QToolButton::clicked, this, [this]() { ui->actionPush->trigger(); });
+    connect(ui->btnTbFetch, &QToolButton::clicked, this, [this]() { ui->actionFetch->trigger(); });
+    connect(ui->btnTbBranch, &QToolButton::clicked, this, [this]() { ui->actionSwitchBranch->trigger(); });
+    connect(ui->btnTbMerge, &QToolButton::clicked, this, [this]() { ui->actionMerge->trigger(); });
+    connect(ui->btnTbStash, &QToolButton::clicked, this, &MainWindow::onStashAction);
+
+    // ── 拉取请求：打开远端仓库网页创建 PR/MR ──
+    connect(ui->btnTbPr, &QToolButton::clicked, this, [this]() { openPullRequestPage(); });
+
+    // ── 撤销：提供两个安全选项的菜单 ──
+    connect(ui->btnTbUndo, &QToolButton::clicked, this, [this]() { showUndoMenu(); });
+
+    // ── AI 审查 ──
+    connect(ui->btnTbAiReview, &QToolButton::clicked, this, [this]() { runAiReview(); });
+}
+
+void MainWindow::setupSidebarNav()
+{
+    // 导航按钮：互斥选中，点击切换右侧内容焦点或打开对应对话框。
+    auto uncheckAll = [this]() {
+        const QList<QPushButton *> navs = {
+            ui->navWorkspace, ui->navHistory, ui->navBranch, ui->navTags,
+            ui->navRemote, ui->navStaging, ui->navStash, ui->navSubmodule};
+        for (QPushButton *b : navs) {
+            b->setChecked(false);
+        }
+    };
+
+    connect(ui->navWorkspace, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navWorkspace->setChecked(true);
+        onCloseDiffView();
+    });
+    connect(ui->navHistory, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navHistory->setChecked(true);
+        onRefreshHistory();
+        ui->treeHistory->setFocus();
+    });
+    connect(ui->navBranch, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navBranch->setChecked(true);
+        ui->actionSwitchBranch->trigger();
+    });
+    connect(ui->navTags, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navTags->setChecked(true);
+        showTagsDialog();
+    });
+    connect(ui->navRemote, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navRemote->setChecked(true);
+        m_remoteAction->trigger();
+    });
+    connect(ui->navStaging, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navStaging->setChecked(true);
+        ui->checkChangedOnly->setChecked(true);
+        onRefreshFileStatus();
+    });
+    connect(ui->navStash, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navStash->setChecked(true);
+        onStashAction();
+    });
+    connect(ui->navSubmodule, &QPushButton::clicked, this, [this, uncheckAll]() {
+        uncheckAll(); ui->navSubmodule->setChecked(true);
+        showSubmoduleInfo();
+    });
+    connect(ui->navSettings, &QPushButton::clicked, this, [this]() {
+        QMenu menu(this);
+        menu.addAction(ui->actionAiSettings);
+        menu.addAction(ui->actionPreferences);
+        menu.addSeparator();
+        menu.addAction(ui->actionHelpDocs);
+        menu.addAction(ui->actionAbout);
+        menu.exec(ui->navSettings->mapToGlobal(QPoint(ui->navSettings->width(), 0)));
+    });
+}
+
+void MainWindow::setupHeaderBar()
+{
+    // 仓库下拉：最近仓库 + 打开 / 克隆
+    connect(ui->btnHeaderRepo, &QToolButton::clicked, this, [this]() {
+        QMenu menu(this);
+        QSettings settings(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+        const QStringList repos = settings.value(QStringLiteral("recentRepos")).toStringList();
+        if (!repos.isEmpty()) {
+            for (const QString &repo : repos) {
+                QAction *act = menu.addAction(repo);
+                connect(act, &QAction::triggered, this, [this, repo]() {
+                    const QFileInfo gitDir(QStringLiteral("%1/.git").arg(repo));
+                    if (!gitDir.exists()) {
+                        QMessageBox::warning(this, QStringLiteral("仓库不存在"),
+                            QStringLiteral("%1 中的 .git 已不存在。").arg(repo));
+                        return;
+                    }
+                    m_currentRepoPath = repo;
+                    onRefreshFileStatus();
+                    loadCommitHistory();
+                    ui->stackedMain->setCurrentWidget(ui->pageWorkspace);
+                    ui->frameCommitBar->setVisible(true);
+                    updateHeaderInfo();
+                    refreshStatusBar(QStringLiteral("已打开仓库"));
+                });
+            }
+            menu.addSeparator();
+        }
+        connect(menu.addAction(QStringLiteral("打开本地仓库…")), &QAction::triggered,
+                this, &MainWindow::openRepositoryPrototype);
+        connect(menu.addAction(QStringLiteral("克隆远程仓库…")), &QAction::triggered,
+                this, &MainWindow::cloneRepositoryPrototype);
+        menu.exec(ui->btnHeaderRepo->mapToGlobal(QPoint(0, ui->btnHeaderRepo->height())));
+    });
+
+    // 分支下拉：切换分支
+    connect(ui->btnHeaderBranch, &QToolButton::clicked, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            return;
+        }
+        QVector<GitService::BranchInfo> branches;
+        QString hint;
+        if (!GitService::listBranches(m_currentRepoPath, &branches, &hint).success) {
+            return;
+        }
+        QMenu menu(this);
+        for (const GitService::BranchInfo &b : branches) {
+            if (b.isRemote) {
+                continue;
+            }
+            QAction *act = menu.addAction(b.isCurrent ? QStringLiteral("● %1").arg(b.name) : b.name);
+            const QString name = b.name;
+            connect(act, &QAction::triggered, this, [this, name]() {
+                const GitService::Result r = GitService::switchBranch(m_currentRepoPath, name);
+                if (r.success) {
+                    onRefreshFileStatus();
+                    updateHeaderInfo();
+                    refreshStatusBar(QStringLiteral("已切换到分支：%1").arg(name));
+                } else {
+                    QMessageBox::warning(this, QStringLiteral("切换失败"), r.standardError);
+                }
+            });
+        }
+        menu.addSeparator();
+        connect(menu.addAction(QStringLiteral("分支管理…")), &QAction::triggered,
+                this, [this]() { ui->actionSwitchBranch->trigger(); });
+        menu.exec(ui->btnHeaderBranch->mapToGlobal(QPoint(0, ui->btnHeaderBranch->height())));
+    });
+
+    // 设置按钮
+    connect(ui->btnHeaderSettings, &QToolButton::clicked, this, [this]() {
+        QMenu menu(this);
+        menu.addAction(ui->actionAiSettings);
+        menu.addAction(ui->actionPreferences);
+        menu.addSeparator();
+        menu.addAction(ui->actionHelpDocs);
+        menu.addAction(ui->actionAbout);
+        menu.addSeparator();
+        menu.addAction(ui->actionExitApp);
+        menu.exec(ui->btnHeaderSettings->mapToGlobal(QPoint(0, ui->btnHeaderSettings->height())));
+    });
+
+    // 顶部搜索框与文件搜索联动
+    connect(ui->editHeaderSearch, &QLineEdit::textChanged, this, [this](const QString &text) {
+        if (ui->editFileSearch->text() != text) {
+            ui->editFileSearch->setText(text);
+        }
+    });
+}
+
+void MainWindow::updateHeaderInfo()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        ui->btnHeaderRepo->setText(QStringLiteral("仓库：-"));
+        ui->btnHeaderBranch->setText(QStringLiteral("␹ -"));
+        return;
+    }
+    const QString repoName = QFileInfo(m_currentRepoPath).fileName();
+    ui->btnHeaderRepo->setText(QStringLiteral("\U0001F4C1 %1").arg(repoName));
+    const QString branch = GitService::getCurrentBranch(m_currentRepoPath);
+    ui->btnHeaderBranch->setText(QStringLiteral("␹ %1").arg(branch.isEmpty()
+                                     ? QStringLiteral("(detached)") : branch));
+}
+
+void MainWindow::openPullRequestPage()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                 QStringLiteral("请先打开一个 Git 仓库。"));
+        return;
+    }
+    QVector<GitService::RemoteInfo> remotes;
+    QString hint;
+    if (!GitService::listRemotes(m_currentRepoPath, &remotes, &hint).success || remotes.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("没有远端仓库"),
+                             QStringLiteral("当前仓库没有配置远端，无法打开拉取请求页面。"));
+        return;
+    }
+    // 将 git 远端地址规范化为 https 网页地址
+    QString url = remotes.first().pushUrl.isEmpty()
+                      ? remotes.first().fetchUrl : remotes.first().pushUrl;
+    if (url.startsWith(QStringLiteral("git@"))) {
+        // git@host:owner/repo.git -> https://host/owner/repo
+        url.remove(0, 4);
+        const int colon = url.indexOf(QLatin1Char(':'));
+        if (colon > 0) {
+            url = QStringLiteral("https://%1/%2").arg(url.left(colon), url.mid(colon + 1));
+        }
+    }
+    if (url.endsWith(QStringLiteral(".git"))) {
+        url.chop(4);
+    }
+    if (!url.startsWith(QStringLiteral("http"))) {
+        QMessageBox::information(this, QStringLiteral("无法解析远端地址"),
+                                 QStringLiteral("远端地址：%1").arg(url));
+        return;
+    }
+    QDesktopServices::openUrl(QUrl(url));
+    refreshStatusBar(QStringLiteral("已打开远端页面创建拉取请求"));
+}
+
+void MainWindow::showUndoMenu()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                 QStringLiteral("请先打开一个 Git 仓库。"));
+        return;
+    }
+    QMenu menu(this);
+    QAction *undoLast = menu.addAction(QStringLiteral("撤销上次提交（保留改动，soft reset）"));
+    QAction *discardAll = menu.addAction(QStringLiteral("丢弃全部工作区改动（危险）"));
+    QAction *chosen = menu.exec(ui->btnTbUndo->mapToGlobal(QPoint(0, ui->btnTbUndo->height())));
+
+    if (chosen == undoLast) {
+        const QMessageBox::StandardButton c = QMessageBox::question(this,
+            QStringLiteral("确认撤销提交"),
+            QStringLiteral("将执行 git reset --soft HEAD~1，撤销最近一次提交但保留改动。继续吗？"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (c != QMessageBox::Yes) {
+            return;
+        }
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            QStringList{QStringLiteral("reset"), QStringLiteral("--soft"), QStringLiteral("HEAD~1")});
+        if (r.success) {
             onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已撤销上次提交（改动已保留）"));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("撤销失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
         }
-    });
-    ui->toolBarMain->addWidget(m_navBtnBranch);
-
-    // ── Push button (coral line) ──
-    m_navBtnPush = new NavButton(this);
-    m_navBtnPush->setText(QStringLiteral("Push"));
-    m_navBtnPush->setMinimumHeight(32);
-    m_navBtnPush->setLineColor(palette().color(QPalette::Highlight));
-    m_navBtnPush->setShowTriangle(true);
-    connect(m_navBtnPush, &QPushButton::clicked, this, [this]() {
-        ui->actionPush->trigger();
-    });
-    ui->toolBarMain->addWidget(m_navBtnPush);
-
-    // ── Fetch button (blue line) ──
-    m_navBtnFetch = new NavButton(this);
-    m_navBtnFetch->setText(QStringLiteral("Fetch"));
-    m_navBtnFetch->setMinimumHeight(32);
-    m_navBtnFetch->setLineColor(palette().color(QPalette::Highlight));
-    m_navBtnFetch->setShowTriangle(true);
-    connect(m_navBtnFetch, &QPushButton::clicked, this, [this]() {
-        ui->actionFetch->trigger();
-    });
-    ui->toolBarMain->addWidget(m_navBtnFetch);
-
-    // ── Merge button (purple line) ──
-    m_navBtnPull = new NavButton(this);  // reusing m_navBtnPull for merge position
-    m_navBtnPull->setText(QStringLiteral("Merge"));
-    m_navBtnPull->setMinimumHeight(32);
-    m_navBtnPull->setLineColor(palette().color(QPalette::Highlight));
-    m_navBtnPull->setShowTriangle(true);
-    connect(m_navBtnPull, &QPushButton::clicked, this, [this]() {
-        ui->actionMerge->trigger();
-    });
-    ui->toolBarMain->addWidget(m_navBtnPull);
-
-    // ── Pull button (orange line) ──
-    m_navBtnRemote = new NavButton(this);  // reusing m_navBtnRemote for pull position
-    m_navBtnRemote->setText(QStringLiteral("Pull"));
-    m_navBtnRemote->setMinimumHeight(32);
-    m_navBtnRemote->setLineColor(palette().color(QPalette::Highlight));
-    m_navBtnRemote->setShowTriangle(true);
-    connect(m_navBtnRemote, &QPushButton::clicked, this, [this]() {
-        ui->actionPull->trigger();
-    });
-    ui->toolBarMain->addWidget(m_navBtnRemote);
-
-    // ── Stash button ──
-    QPushButton *stashBtn = new QPushButton(QStringLiteral("Stash"), this);
-    stashBtn->setMinimumHeight(32);
-    connect(stashBtn, &QPushButton::clicked, this, &MainWindow::onStashAction);
-    ui->toolBarMain->addWidget(stashBtn);
-
-    // ── Remote button ──
-    QPushButton *remoteBtn = new QPushButton(QStringLiteral("Remote"), this);
-    remoteBtn->setMinimumHeight(32);
-    connect(remoteBtn, &QPushButton::clicked, this, [this]() {
-        if (m_currentRepoPath.isEmpty()) {
-            QMessageBox::information(this,
-                                     QStringLiteral("未打开仓库"),
-                                     QStringLiteral("请先打开一个 Git 仓库。"));
+    } else if (chosen == discardAll) {
+        const QMessageBox::StandardButton c = QMessageBox::question(this,
+            QStringLiteral("确认丢弃全部改动"),
+            QStringLiteral("将执行 git checkout -- . 丢弃所有已跟踪文件的改动，此操作不可撤销。继续吗？"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (c != QMessageBox::Yes) {
             return;
         }
-        RemoteDialog dialog(m_currentRepoPath, this);
-        dialog.exec();
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            QStringList{QStringLiteral("checkout"), QStringLiteral("--"), QStringLiteral(".")});
+        if (r.success) {
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已丢弃全部工作区改动"));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("丢弃失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
+    }
+}
+
+void MainWindow::runAiReview()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        refreshStatusBar(QStringLiteral("请先打开仓库"));
+        return;
+    }
+
+    QStringList changedFiles;
+    QStringList fileDiffs;
+    for (const GitService::FileStatus &s : m_cachedStatus) {
+        if (s.xStatus == QLatin1Char('!') && s.yStatus == QLatin1Char('!'))
+            continue;
+        if (s.xStatus.isSpace() && s.yStatus.isSpace())
+            continue;
+        changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
+        QString diff = getFileDiff(m_currentRepoPath, s.path);
+        if (!diff.isEmpty())
+            fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
+    }
+
+    if (changedFiles.isEmpty()) {
+        refreshStatusBar(QStringLiteral("没有变更文件可供审查"));
+        return;
+    }
+
+    QString apiUrl = getAIApiUrl();
+    QString apiKey = getAIApiKey();
+    QString model  = getAIModel();
+
+    if (apiUrl.isEmpty() || apiKey.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("AI 未配置"),
+            QStringLiteral("请先在 设置 → AI 设置 中填写 API 信息并保存。"));
+        return;
+    }
+
+    QString prompt = QStringLiteral(
+        "你是一个代码审查助手。审查以下代码变更，检查：\n"
+        "1. 遗留调试代码（TODO、FIXME、注释掉的代码）\n"
+        "2. 安全风险（硬编码密码、SQL注入等）\n"
+        "3. 逻辑错误（空指针、数组越界等）\n"
+        "4. 性能问题\n"
+        "5. 代码风格\n\n"
+        "按格式输出：\n"
+        "[CRITICAL] 问题描述\n[WARNING] 问题描述\n[SUGGESTION] 问题描述\n\n"
+        "变更文件：\n%1\n\n"
+        "文件差异 / 内容：\n%2")
+        .arg(changedFiles.join(QStringLiteral("\n")),
+             fileDiffs.join(QStringLiteral("\n\n")));
+
+    refreshStatusBar(QStringLiteral("AI 审查中..."));
+
+    QString result = askAI(apiUrl, apiKey, model, prompt, getAITimeout() * 1000);
+
+    if (result.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("审查失败"),
+            QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
+        refreshStatusBar(QStringLiteral("AI 审查失败"));
+    } else {
+        QMessageBox::information(this, QStringLiteral("AI 代码审查结果"), result);
+        refreshStatusBar(QStringLiteral("AI 代码审查完成"));
+    }
+}
+
+void MainWindow::showTagsDialog()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                 QStringLiteral("请先打开一个 Git 仓库。"));
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(QStringLiteral("标签管理"));
+    dialog.resize(440, 360);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(QStringLiteral("标签列表："), &dialog));
+    auto *list = new QListWidget(&dialog);
+    layout->addWidget(list);
+
+    auto refreshTags = [&]() {
+        list->clear();
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            QStringList{QStringLiteral("tag"), QStringLiteral("--sort=-creatordate")});
+        const QStringList tags = r.standardOutput.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        if (tags.isEmpty()) {
+            list->addItem(QStringLiteral("（暂无标签）"));
+        } else {
+            for (const QString &t : tags) {
+                list->addItem(t.trimmed());
+            }
+        }
+    };
+    refreshTags();
+
+    auto *btnLayout = new QHBoxLayout();
+    auto *createBtn = new QPushButton(QStringLiteral("在 HEAD 新建标签"), &dialog);
+    auto *closeBtn = new QPushButton(QStringLiteral("关闭"), &dialog);
+    btnLayout->addWidget(createBtn);
+    btnLayout->addStretch();
+    btnLayout->addWidget(closeBtn);
+    layout->addLayout(btnLayout);
+
+    connect(createBtn, &QPushButton::clicked, &dialog, [&]() {
+        bool ok = false;
+        const QString name = QInputDialog::getText(&dialog, QStringLiteral("新建标签"),
+            QStringLiteral("标签名："), QLineEdit::Normal, QString(), &ok);
+        if (!ok || name.trimmed().isEmpty()) {
+            return;
+        }
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            QStringList{QStringLiteral("tag"), name.trimmed()});
+        if (r.success) {
+            refreshTags();
+            refreshStatusBar(QStringLiteral("已创建标签：%1").arg(name.trimmed()));
+        } else {
+            QMessageBox::warning(&dialog, QStringLiteral("创建失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
     });
-    ui->toolBarMain->addWidget(remoteBtn);
+    connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
+    dialog.exec();
+}
+
+void MainWindow::showSubmoduleInfo()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                 QStringLiteral("请先打开一个 Git 仓库。"));
+        return;
+    }
+    const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+        QStringList{QStringLiteral("submodule"), QStringLiteral("status")});
+    const QString out = r.standardOutput.trimmed();
+    QMessageBox::information(this, QStringLiteral("子模块"),
+        out.isEmpty() ? QStringLiteral("当前仓库没有子模块。") : out);
 }
 
 void MainWindow::setupWorkspaceHeader()
@@ -2352,17 +2629,17 @@ void MainWindow::switchToRepositoryState(const QString &repoPath, const QString 
 
 void MainWindow::showHistoryView()
 {
-    if (ui->stackedRightPanel != nullptr) {
-        ui->stackedRightPanel->setCurrentWidget(ui->pageHistoryView);
+    // 历史カラム常时显示，聚焦即可。
+    if (ui->treeHistory != nullptr) {
+        ui->treeHistory->setFocus();
     }
 }
 
 void MainWindow::showFilePreview(const QString &fileName)
 {
-    if (ui->stackedRightPanel == nullptr) {
+    if (ui->textDiffView == nullptr) {
         return;
     }
-    ui->stackedRightPanel->setCurrentWidget(ui->pageFilePreview);
 
     const QString fullPath = m_currentRepoPath + QStringLiteral("/") + fileName;
     QFile file(fullPath);

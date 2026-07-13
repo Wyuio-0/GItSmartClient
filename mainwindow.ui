@@ -6,183 +6,82 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1280</width>
-    <height>820</height>
+    <width>1360</width>
+    <height>860</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Git 智能客户端</string>
+   <string>SmartGit 客户端</string>
   </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QVBoxLayout" name="verticalLayoutRoot">
-    <property name="spacing">
-     <number>0</number>
-    </property>
-    <property name="leftMargin">
-     <number>0</number>
-    </property>
-    <property name="topMargin">
-     <number>0</number>
-    </property>
-    <property name="rightMargin">
-     <number>0</number>
-    </property>
-    <property name="bottomMargin">
-     <number>0</number>
-    </property>
+    <property name="spacing"><number>0</number></property>
+    <property name="leftMargin"><number>0</number></property>
+    <property name="topMargin"><number>0</number></property>
+    <property name="rightMargin"><number>0</number></property>
+    <property name="bottomMargin"><number>0</number></property>
     <item>
      <widget class="QStackedWidget" name="stackedMain">
-      <property name="currentIndex">
-       <number>0</number>
-      </property>
+      <property name="currentIndex"><number>0</number></property>
       <widget class="QWidget" name="pageWelcome">
        <layout class="QVBoxLayout" name="verticalLayoutWelcome">
         <item>
          <spacer name="verticalSpacerWelcomeTop">
-          <property name="orientation">
-           <enum>Qt::Orientation::Vertical</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>120</height>
-           </size>
-          </property>
+          <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+          <property name="sizeHint" stdset="0"><size><width>20</width><height>120</height></size></property>
          </spacer>
         </item>
         <item>
          <widget class="QFrame" name="frameWelcomeCard">
-          <property name="frameShape">
-           <enum>QFrame::Shape::StyledPanel</enum>
-          </property>
-          <property name="frameShadow">
-           <enum>QFrame::Shadow::Raised</enum>
-          </property>
+          <property name="frameShape"><enum>QFrame::Shape::StyledPanel</enum></property>
           <layout class="QVBoxLayout" name="verticalLayoutWelcomeCard">
-           <property name="spacing">
-            <number>20</number>
-           </property>
-           <property name="leftMargin">
-            <number>32</number>
-           </property>
-           <property name="topMargin">
-            <number>32</number>
-           </property>
-           <property name="rightMargin">
-            <number>32</number>
-           </property>
-           <property name="bottomMargin">
-            <number>32</number>
-           </property>
+           <property name="spacing"><number>20</number></property>
+           <property name="leftMargin"><number>40</number></property>
+           <property name="topMargin"><number>36</number></property>
+           <property name="rightMargin"><number>40</number></property>
+           <property name="bottomMargin"><number>36</number></property>
            <item>
             <widget class="QLabel" name="labelWelcomeTitle">
-             <property name="font">
-              <font>
-               <pointsize>18</pointsize>
-               <bold>true</bold>
-              </font>
-             </property>
-             <property name="text">
-              <string>还没有打开仓库</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignmentFlag::AlignCenter</set>
-             </property>
+             <property name="text"><string>SmartGit 客户端</string></property>
+             <property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property>
             </widget>
            </item>
            <item>
             <widget class="QLabel" name="labelWelcomeHint">
-             <property name="text">
-              <string>先打开本地仓库，或者克隆一个远程仓库开始体验原型。</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignmentFlag::AlignCenter</set>
-             </property>
-             <property name="wordWrap">
-              <bool>true</bool>
-             </property>
+             <property name="text"><string>打开本地仓库、初始化新仓库或克隆远程仓库开始体验。</string></property>
+             <property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property>
+             <property name="wordWrap"><bool>true</bool></property>
             </widget>
            </item>
            <item>
             <layout class="QHBoxLayout" name="horizontalLayoutWelcomeButtons">
-             <property name="spacing">
-              <number>16</number>
-             </property>
-             <item>
-              <spacer name="horizontalSpacerWelcomeLeft">
-               <property name="orientation">
-                <enum>Qt::Orientation::Horizontal</enum>
-               </property>
-               <property name="sizeHint" stdset="0">
-                <size>
-                 <width>40</width>
-                 <height>20</height>
-                </size>
-               </property>
-              </spacer>
-             </item>
+             <property name="spacing"><number>16</number></property>
+             <item><spacer name="horizontalSpacerWelcomeLeft"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
              <item>
               <widget class="QPushButton" name="buttonOpenRepoWelcome">
-               <property name="minimumSize">
-                <size>
-                 <width>150</width>
-                 <height>36</height>
-                </size>
-               </property>
-               <property name="text">
-                <string>打开本地仓库</string>
-               </property>
+               <property name="minimumSize"><size><width>150</width><height>40</height></size></property>
+               <property name="text"><string>打开本地仓库</string></property>
               </widget>
              </item>
              <item>
               <widget class="QPushButton" name="buttonInitRepoWelcome">
-               <property name="minimumSize">
-                <size>
-                 <width>150</width>
-                 <height>36</height>
-                </size>
-               </property>
-               <property name="text">
-                <string>初始化本地仓库</string>
-               </property>
+               <property name="minimumSize"><size><width>150</width><height>40</height></size></property>
+               <property name="text"><string>初始化本地仓库</string></property>
               </widget>
              </item>
              <item>
               <widget class="QPushButton" name="buttonCloneRepoWelcome">
-               <property name="minimumSize">
-                <size>
-                 <width>150</width>
-                 <height>36</height>
-                </size>
-               </property>
-               <property name="text">
-                <string>克隆远程仓库</string>
-               </property>
+               <property name="minimumSize"><size><width>150</width><height>40</height></size></property>
+               <property name="text"><string>克隆远程仓库</string></property>
               </widget>
              </item>
-             <item>
-              <spacer name="horizontalSpacerWelcomeRight">
-               <property name="orientation">
-                <enum>Qt::Orientation::Horizontal</enum>
-               </property>
-               <property name="sizeHint" stdset="0">
-                <size>
-                 <width>40</width>
-                 <height>20</height>
-                </size>
-               </property>
-              </spacer>
-             </item>
+             <item><spacer name="horizontalSpacerWelcomeRight"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
             </layout>
            </item>
            <item>
             <widget class="QLabel" name="labelWelcomeMenuHint">
-             <property name="text">
-              <string>或者使用"文件"菜单中的打开仓库 / 克隆仓库入口</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignmentFlag::AlignCenter</set>
-             </property>
+             <property name="text"><string>Have a nice commit.</string></property>
+             <property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property>
             </widget>
            </item>
           </layout>
@@ -190,322 +89,250 @@
         </item>
         <item>
          <spacer name="verticalSpacerWelcomeBottom">
-          <property name="orientation">
-           <enum>Qt::Orientation::Vertical</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>120</height>
-           </size>
-          </property>
+          <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+          <property name="sizeHint" stdset="0"><size><width>20</width><height>120</height></size></property>
          </spacer>
         </item>
        </layout>
       </widget>
       <widget class="QWidget" name="pageWorkspace">
-       <layout class="QHBoxLayout" name="horizontalLayoutWorkspace">
-        <property name="spacing">
-         <number>0</number>
-        </property>
-        <property name="leftMargin">
-         <number>0</number>
-        </property>
-        <property name="topMargin">
-         <number>0</number>
-        </property>
-        <property name="rightMargin">
-         <number>0</number>
-        </property>
-        <property name="bottomMargin">
-         <number>0</number>
-        </property>
+       <layout class="QVBoxLayout" name="verticalLayoutWorkspace">
+        <property name="spacing"><number>0</number></property>
+        <property name="leftMargin"><number>0</number></property>
+        <property name="topMargin"><number>0</number></property>
+        <property name="rightMargin"><number>0</number></property>
+        <property name="bottomMargin"><number>0</number></property>
         <item>
-         <layout class="QVBoxLayout" name="verticalLayoutContent">
-          <property name="spacing">
-           <number>0</number>
-          </property>
-          <property name="leftMargin">
-           <number>0</number>
-          </property>
-          <property name="topMargin">
-           <number>0</number>
-          </property>
-          <property name="rightMargin">
-           <number>0</number>
-          </property>
-          <property name="bottomMargin">
-           <number>0</number>
-          </property>
+         <widget class="QFrame" name="frameHeaderBar">
+          <property name="frameShape"><enum>QFrame::Shape::NoFrame</enum></property>
+          <layout class="QHBoxLayout" name="horizontalLayoutHeaderBar">
+           <property name="spacing"><number>12</number></property>
+           <property name="leftMargin"><number>16</number></property>
+           <property name="topMargin"><number>10</number></property>
+           <property name="rightMargin"><number>16</number></property>
+           <property name="bottomMargin"><number>10</number></property>
+           <item>
+            <widget class="QLabel" name="labelLogo">
+             <property name="text"><string>&#9741;</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelAppName">
+             <property name="text"><string>SmartGit 客户端</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QToolButton" name="btnHeaderRepo">
+             <property name="text"><string>仓库：-</string></property>
+             <property name="popupMode"><enum>QToolButton::ToolButtonPopupMode::InstantPopup</enum></property>
+             <property name="minimumSize"><size><width>0</width><height>34</height></size></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QToolButton" name="btnHeaderBranch">
+             <property name="text"><string>&#9095; -</string></property>
+             <property name="popupMode"><enum>QToolButton::ToolButtonPopupMode::InstantPopup</enum></property>
+             <property name="minimumSize"><size><width>0</width><height>34</height></size></property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="headerSpacer">
+             <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+             <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLineEdit" name="editHeaderSearch">
+             <property name="minimumSize"><size><width>240</width><height>34</height></size></property>
+             <property name="placeholderText"><string>搜索文件 / 提交…</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QToolButton" name="btnHeaderSettings">
+             <property name="text"><string>&#9881;</string></property>
+             <property name="popupMode"><enum>QToolButton::ToolButtonPopupMode::InstantPopup</enum></property>
+             <property name="minimumSize"><size><width>40</width><height>34</height></size></property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QFrame" name="frameToolStrip">
+          <property name="frameShape"><enum>QFrame::Shape::NoFrame</enum></property>
+          <layout class="QHBoxLayout" name="horizontalLayoutToolStrip">
+           <property name="spacing"><number>8</number></property>
+           <property name="leftMargin"><number>16</number></property>
+           <property name="topMargin"><number>8</number></property>
+           <property name="rightMargin"><number>16</number></property>
+           <property name="bottomMargin"><number>8</number></property>
+           <item><widget class="QToolButton" name="btnTbCommit"><property name="text"><string>提交</string></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbPull"><property name="text"><string>拉取</string></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbPush"><property name="text"><string>推送</string></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbFetch"><property name="text"><string>抓取</string></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbPr"><property name="text"><string>拉取请求</string></property></widget></item>
+           <item><widget class="Line" name="tbLine1"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbBranch"><property name="text"><string>分支</string></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbMerge"><property name="text"><string>合并</string></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbStash"><property name="text"><string>贮藏</string></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbUndo"><property name="text"><string>撤销</string></property></widget></item>
+           <item><widget class="Line" name="tbLine2"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property></widget></item>
+           <item><widget class="QToolButton" name="btnTbAiReview"><property name="text"><string>AI 审查</string></property></widget></item>
+           <item>
+            <spacer name="toolStripSpacer">
+             <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+             <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+            </spacer>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="horizontalLayoutBody">
+          <property name="spacing"><number>0</number></property>
+          <property name="leftMargin"><number>0</number></property>
+          <property name="topMargin"><number>0</number></property>
+          <property name="rightMargin"><number>0</number></property>
+          <property name="bottomMargin"><number>0</number></property>
+          <item>
+           <widget class="QFrame" name="frameSidebar">
+            <property name="minimumSize"><size><width>184</width><height>0</height></size></property>
+            <property name="maximumSize"><size><width>184</width><height>16777215</height></size></property>
+            <property name="frameShape"><enum>QFrame::Shape::NoFrame</enum></property>
+            <layout class="QVBoxLayout" name="verticalLayoutSidebar">
+             <property name="spacing"><number>4</number></property>
+             <property name="leftMargin"><number>12</number></property>
+             <property name="topMargin"><number>14</number></property>
+             <property name="rightMargin"><number>12</number></property>
+             <property name="bottomMargin"><number>14</number></property>
+             <item><widget class="QLabel" name="labelNavSection"><property name="text"><string>导航</string></property></widget></item>
+             <item><widget class="QPushButton" name="navWorkspace"><property name="text"><string>工作区</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>true</bool></property></widget></item>
+             <item><widget class="QPushButton" name="navHistory"><property name="text"><string>提交历史</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+             <item><widget class="QPushButton" name="navBranch"><property name="text"><string>分支</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+             <item><widget class="QPushButton" name="navTags"><property name="text"><string>标签</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+             <item><widget class="QPushButton" name="navRemote"><property name="text"><string>远程</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+             <item><widget class="QPushButton" name="navStaging"><property name="text"><string>暂存区</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+             <item><widget class="QPushButton" name="navStash"><property name="text"><string>贮藏</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+             <item><widget class="QPushButton" name="navSubmodule"><property name="text"><string>子模块</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+             <item><spacer name="sidebarSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property></spacer></item>
+             <item><widget class="QLabel" name="labelRepoSection"><property name="text"><string>仓库</string></property></widget></item>
+             <item><widget class="QPushButton" name="sideOpenRepo"><property name="text"><string>打开仓库</string></property></widget></item>
+             <item><widget class="QPushButton" name="sideInitRepo"><property name="text"><string>初始化仓库</string></property></widget></item>
+             <item><widget class="QPushButton" name="sideCloneRepo"><property name="text"><string>克隆仓库</string></property></widget></item>
+             <item><widget class="QPushButton" name="navSettings"><property name="text"><string>设置</string></property></widget></item>
+            </layout>
+           </widget>
+          </item>
           <item>
            <widget class="QSplitter" name="splitterMain">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QGroupBox" name="groupFiles">
-             <property name="title">
-              <string>文件目录</string>
-             </property>
+            <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+            <property name="childrenCollapsible"><bool>false</bool></property>
+            <widget class="QWidget" name="colChanges">
              <layout class="QVBoxLayout" name="verticalLayoutFiles">
+              <property name="spacing"><number>10</number></property>
+              <property name="leftMargin"><number>12</number></property>
+              <property name="topMargin"><number>12</number></property>
+              <property name="rightMargin"><number>8</number></property>
+              <property name="bottomMargin"><number>12</number></property>
+              <item>
+               <widget class="QLabel" name="labelChangesTitle">
+                <property name="text"><string>工作区变更</string></property>
+               </widget>
+              </item>
               <item>
                <widget class="QLineEdit" name="editFileSearch">
-                <property name="placeholderText">
-                 <string>搜索文件名</string>
-                </property>
+                <property name="placeholderText"><string>搜索文件名</string></property>
                </widget>
               </item>
               <item>
                <widget class="QCheckBox" name="checkChangedOnly">
-                <property name="text">
-                 <string>只看变更文件</string>
-                </property>
+                <property name="text"><string>只看变更文件</string></property>
                </widget>
               </item>
               <item>
                <widget class="QTreeWidget" name="treeFiles">
-                <property name="contextMenuPolicy">
-                 <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
-                </property>
-                <property name="headerHidden">
-                 <bool>false</bool>
-                </property>
-                <column>
-                 <property name="text">
-                  <string>路径</string>
-                 </property>
-                </column>
-                <column>
-                 <property name="text">
-                  <string>状态</string>
-                 </property>
-                </column>
+                <property name="contextMenuPolicy"><enum>Qt::ContextMenuPolicy::CustomContextMenu</enum></property>
+                <property name="headerHidden"><bool>false</bool></property>
+                <column><property name="text"><string>路径</string></property></column>
+                <column><property name="text"><string>状态</string></property></column>
                </widget>
               </item>
               <item>
                <widget class="QLabel" name="labelUncommittedCount">
-                <property name="text">
-                 <string>0 个文件未提交</string>
-                </property>
+                <property name="text"><string>0 个文件未提交</string></property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QFrame" name="frameCommitBar">
+                <property name="frameShape"><enum>QFrame::Shape::StyledPanel</enum></property>
+                <layout class="QVBoxLayout" name="verticalLayoutCommitBar">
+                 <property name="spacing"><number>8</number></property>
+                 <property name="leftMargin"><number>14</number></property>
+                 <property name="topMargin"><number>12</number></property>
+                 <property name="rightMargin"><number>14</number></property>
+                 <property name="bottomMargin"><number>12</number></property>
+                 <item><widget class="QLabel" name="labelCommitTitle"><property name="text"><string>提交更改</string></property></widget></item>
+                 <item><widget class="QLabel" name="labelCommitHint"><property name="text"><string>填写提交说明，或使用 AI 自动生成。</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+                 <item><widget class="QLineEdit" name="editCommitMessage"><property name="placeholderText"><string>填写提交说明</string></property></widget></item>
+                 <item>
+                  <layout class="QHBoxLayout" name="horizontalLayoutCommitBtns">
+                   <property name="spacing"><number>8</number></property>
+                   <item><widget class="QPushButton" name="buttonGenerateMessage"><property name="text"><string>AI 生成</string></property></widget></item>
+                   <item><widget class="QPushButton" name="buttonCommit"><property name="text"><string>提交</string></property></widget></item>
+                  </layout>
+                 </item>
+                </layout>
                </widget>
               </item>
              </layout>
             </widget>
-            <widget class="QFrame" name="frameRightPanel">
-             <property name="frameShape">
-              <enum>QFrame::Shape::StyledPanel</enum>
-             </property>
-             <layout class="QVBoxLayout" name="verticalLayoutRightPanel">
+            <widget class="QFrame" name="pageFilePreview">
+             <property name="frameShape"><enum>QFrame::Shape::StyledPanel</enum></property>
+             <layout class="QVBoxLayout" name="verticalLayoutPreview">
+              <property name="spacing"><number>10</number></property>
+              <property name="leftMargin"><number>12</number></property>
+              <property name="topMargin"><number>12</number></property>
+              <property name="rightMargin"><number>12</number></property>
+              <property name="bottomMargin"><number>12</number></property>
               <item>
-               <widget class="QStackedWidget" name="stackedRightPanel">
-                <property name="currentIndex">
-                 <number>0</number>
-                </property>
-                <widget class="QWidget" name="pageHistoryView">
-                 <layout class="QVBoxLayout" name="verticalLayoutHistory">
-                  <item>
-                   <layout class="QHBoxLayout" name="horizontalLayoutHistoryHeader">
-                    <item>
-                     <widget class="QLabel" name="labelHistoryTitle">
-                      <property name="font">
-                       <font>
-                        <bold>true</bold>
-                       </font>
-                      </property>
-                      <property name="text">
-                       <string>提交历史</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <spacer name="horizontalSpacerHistory">
-                      <property name="orientation">
-                       <enum>Qt::Orientation::Horizontal</enum>
-                      </property>
-                      <property name="sizeHint" stdset="0">
-                       <size>
-                        <width>40</width>
-                        <height>20</height>
-                       </size>
-                      </property>
-                     </spacer>
-                    </item>
-                    <item>
-                     <widget class="QPushButton" name="buttonRefreshHistory">
-                      <property name="text">
-                       <string>刷新</string>
-                      </property>
-                     </widget>
-                    </item>
-                   </layout>
-                  </item>
-                  <item>
-                   <widget class="QTreeWidget" name="treeHistory">
-                    <property name="alternatingRowColors">
-                     <bool>true</bool>
-                    </property>
-                    <property name="rootIsDecorated">
-                     <bool>false</bool>
-                    </property>
-                    <property name="uniformRowHeights">
-                     <bool>true</bool>
-                    </property>
-                    <column>
-                     <property name="text">
-                      <string>提交</string>
-                     </property>
-                    </column>
-                   </widget>
-                  </item>
-                 </layout>
-                </widget>
-                <widget class="QWidget" name="pageFilePreview">
-                 <layout class="QVBoxLayout" name="verticalLayoutPreview">
-                  <item>
-                   <layout class="QHBoxLayout" name="horizontalLayoutPreviewHeader">
-                    <item>
-                     <widget class="QLabel" name="labelPreviewTitle">
-                      <property name="font">
-                       <font>
-                        <bold>true</bold>
-                       </font>
-                      </property>
-                      <property name="text">
-                       <string>变更详情 (Diff)</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QLabel" name="labelPreviewFileName">
-                      <property name="text">
-                       <string/>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <spacer name="horizontalSpacerPreview">
-                      <property name="orientation">
-                       <enum>Qt::Orientation::Horizontal</enum>
-                      </property>
-                      <property name="sizeHint" stdset="0">
-                       <size>
-                        <width>40</width>
-                        <height>20</height>
-                       </size>
-                      </property>
-                     </spacer>
-                    </item>
-                    <item>
-                     <widget class="QPushButton" name="buttonClosePreview">
-                      <property name="text">
-                       <string>关闭</string>
-                      </property>
-                     </widget>
-                    </item>
-                   </layout>
-                  </item>
-                  <item>
-                   <widget class="QTextEdit" name="textDiffView">
-                    <property name="lineWrapMode">
-                     <enum>QTextEdit::LineWrapMode::NoWrap</enum>
-                    </property>
-                    <property name="readOnly">
-                     <bool>true</bool>
-                    </property>
-                    <property name="fontFamily" stdset="0">
-                     <string>Consolas, Courier New, monospace</string>
-                    </property>
-                    <property name="fontPointSize" stdset="0">
-                     <number>10</number>
-                    </property>
-                   </widget>
-                  </item>
-                 </layout>
-                </widget>
+               <layout class="QHBoxLayout" name="horizontalLayoutPreviewHeader">
+                <item><widget class="QLabel" name="labelPreviewTitle"><property name="text"><string>文件差异</string></property></widget></item>
+                <item><widget class="QLabel" name="labelPreviewFileName"><property name="text"><string/></property></widget></item>
+                <item><spacer name="horizontalSpacerPreview"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+                <item><widget class="QPushButton" name="buttonClosePreview"><property name="text"><string>清除</string></property></widget></item>
+               </layout>
+              </item>
+              <item>
+               <widget class="QTextEdit" name="textDiffView">
+                <property name="lineWrapMode"><enum>QTextEdit::LineWrapMode::NoWrap</enum></property>
+                <property name="readOnly"><bool>true</bool></property>
                </widget>
               </item>
              </layout>
             </widget>
-            <widget class="QFrame" name="frameCommitBar">
-             <property name="minimumSize">
-              <size>
-               <width>260</width>
-               <height>0</height>
-              </size>
-             </property>
-             <property name="frameShape">
-              <enum>QFrame::Shape::StyledPanel</enum>
-             </property>
-             <layout class="QVBoxLayout" name="verticalLayoutCommitBar">
-              <property name="spacing">
-               <number>12</number>
-              </property>
-              <property name="leftMargin">
-               <number>14</number>
-              </property>
-              <property name="topMargin">
-               <number>14</number>
-              </property>
-              <property name="rightMargin">
-               <number>14</number>
-              </property>
-              <property name="bottomMargin">
-               <number>14</number>
-              </property>
+            <widget class="QFrame" name="pageHistoryView">
+             <property name="minimumSize"><size><width>280</width><height>0</height></size></property>
+             <property name="frameShape"><enum>QFrame::Shape::StyledPanel</enum></property>
+             <layout class="QVBoxLayout" name="verticalLayoutHistory">
+              <property name="spacing"><number>10</number></property>
+              <property name="leftMargin"><number>12</number></property>
+              <property name="topMargin"><number>12</number></property>
+              <property name="rightMargin"><number>12</number></property>
+              <property name="bottomMargin"><number>12</number></property>
               <item>
-               <widget class="QLabel" name="labelCommitTitle">
-                <property name="font">
-                 <font>
-                  <bold>true</bold>
-                 </font>
-                </property>
-                <property name="text">
-                 <string>提交更改</string>
-                </property>
-               </widget>
+               <layout class="QHBoxLayout" name="horizontalLayoutHistoryHeader">
+                <item><widget class="QLabel" name="labelHistoryTitle"><property name="text"><string>提交历史</string></property></widget></item>
+                <item><spacer name="horizontalSpacerHistory"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+                <item><widget class="QPushButton" name="buttonRefreshHistory"><property name="text"><string>刷新</string></property></widget></item>
+               </layout>
               </item>
               <item>
-               <widget class="QLabel" name="labelCommitHint">
-                <property name="text">
-                 <string>填写提交说明，或使用 AI 自动生成。</string>
-                </property>
-                <property name="wordWrap">
-                 <bool>true</bool>
-                </property>
+               <widget class="QTreeWidget" name="treeHistory">
+                <property name="alternatingRowColors"><bool>true</bool></property>
+                <property name="rootIsDecorated"><bool>false</bool></property>
+                <property name="uniformRowHeights"><bool>true</bool></property>
+                <column><property name="text"><string>提交</string></property></column>
                </widget>
-              </item>
-              <item>
-               <widget class="QLineEdit" name="editCommitMessage">
-                <property name="placeholderText">
-                 <string>填写提交说明</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="buttonGenerateMessage">
-                <property name="text">
-                 <string>AI 生成</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="buttonCommit">
-                <property name="text">
-                 <string>提交</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="verticalSpacerCommit">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Vertical</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>20</width>
-                  <height>40</height>
-                 </size>
-                </property>
-               </spacer>
               </item>
              </layout>
             </widget>
@@ -520,30 +347,9 @@
    </layout>
   </widget>
   <widget class="QMenuBar" name="menubar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>1280</width>
-     <height>57</height>
-    </rect>
-   </property>
-   <property name="styleSheet">
-    <string notr="true">QMenuBar {
-    font-size: 16px;
-    min-height: 40px;
-}
-QMenuBar::item {
-    padding: 8px 14px;
-}
-QMenu {
-    font-size: 14px;
-}</string>
-   </property>
+   <property name="geometry"><rect><x>0</x><y>0</y><width>1360</width><height>26</height></rect></property>
    <widget class="QMenu" name="menuFile">
-    <property name="title">
-     <string>文件</string>
-    </property>
+    <property name="title"><string>文件</string></property>
     <addaction name="actionInitRepository"/>
     <addaction name="actionOpenRepository"/>
     <addaction name="actionCloneRepository"/>
@@ -551,16 +357,12 @@ QMenu {
     <addaction name="actionExitApp"/>
    </widget>
    <widget class="QMenu" name="menuSettings">
-    <property name="title">
-     <string>设置</string>
-    </property>
+    <property name="title"><string>设置</string></property>
     <addaction name="actionAiSettings"/>
     <addaction name="actionPreferences"/>
    </widget>
    <widget class="QMenu" name="menuHelp">
-    <property name="title">
-     <string>帮助</string>
-    </property>
+    <property name="title"><string>帮助</string></property>
     <addaction name="actionHelpDocs"/>
     <addaction name="actionAbout"/>
    </widget>
@@ -569,37 +371,10 @@ QMenu {
    <addaction name="menuHelp"/>
   </widget>
   <widget class="QToolBar" name="toolBarMain">
-   <property name="windowTitle">
-    <string>工具栏</string>
-   </property>
-   <property name="styleSheet">
-    <string notr="true">QToolBar {
-    spacing: 8px;
-}
-QToolButton {
-    font-size: 13px;
-    min-height: 30px;
-    padding: 6px 10px;
-}</string>
-   </property>
-   <property name="movable">
-    <bool>false</bool>
-   </property>
-   <property name="iconSize">
-    <size>
-     <width>20</width>
-     <height>20</height>
-    </size>
-   </property>
-   <property name="toolButtonStyle">
-    <enum>Qt::ToolButtonStyle::ToolButtonTextOnly</enum>
-   </property>
-   <attribute name="toolBarArea">
-    <enum>TopToolBarArea</enum>
-   </attribute>
-   <attribute name="toolBarBreak">
-    <bool>false</bool>
-   </attribute>
+   <property name="windowTitle"><string>工具栏</string></property>
+   <property name="movable"><bool>false</bool></property>
+   <attribute name="toolBarArea"><enum>TopToolBarArea</enum></attribute>
+   <attribute name="toolBarBreak"><bool>false</bool></attribute>
    <addaction name="actionSwitchBranch"/>
    <addaction name="actionMerge"/>
    <addaction name="actionPush"/>
@@ -607,71 +382,19 @@ QToolButton {
    <addaction name="actionPull"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
-  <action name="actionOpenRepository">
-   <property name="text">
-    <string>打开仓库</string>
-   </property>
-  </action>
-  <action name="actionInitRepository">
-   <property name="text">
-    <string>初始化仓库</string>
-   </property>
-  </action>
-  <action name="actionCloneRepository">
-   <property name="text">
-    <string>克隆仓库</string>
-   </property>
-  </action>
-  <action name="actionExitApp">
-   <property name="text">
-    <string>退出</string>
-   </property>
-  </action>
-  <action name="actionAiSettings">
-   <property name="text">
-    <string>AI 设置</string>
-   </property>
-  </action>
-  <action name="actionPreferences">
-   <property name="text">
-    <string>偏好设置</string>
-   </property>
-  </action>
-  <action name="actionHelpDocs">
-   <property name="text">
-    <string>使用文档</string>
-   </property>
-  </action>
-  <action name="actionAbout">
-   <property name="text">
-    <string>关于</string>
-   </property>
-  </action>
-  <action name="actionSwitchBranch">
-   <property name="text">
-    <string>Branch</string>
-   </property>
-  </action>
-  <action name="actionPush">
-   <property name="text">
-    <string>Push</string>
-   </property>
-  </action>
-  <action name="actionFetch">
-   <property name="text">
-    <string>Fetch</string>
-   </property>
-  </action>
-  <action name="actionPull">
-   <property name="text">
-    <string>Pull</string>
-   </property>
-  </action>
-  <action name="actionMerge">
-   <property name="text">
-    <string>Merge</string>
-   </property>
-  </action>
+  <action name="actionOpenRepository"><property name="text"><string>打开仓库</string></property></action>
+  <action name="actionInitRepository"><property name="text"><string>初始化仓库</string></property></action>
+  <action name="actionCloneRepository"><property name="text"><string>克隆仓库</string></property></action>
+  <action name="actionExitApp"><property name="text"><string>退出</string></property></action>
+  <action name="actionAiSettings"><property name="text"><string>AI 设置</string></property></action>
+  <action name="actionPreferences"><property name="text"><string>偏好设置</string></property></action>
+  <action name="actionHelpDocs"><property name="text"><string>使用文档</string></property></action>
+  <action name="actionAbout"><property name="text"><string>关于</string></property></action>
+  <action name="actionSwitchBranch"><property name="text"><string>Branch</string></property></action>
+  <action name="actionPush"><property name="text"><string>Push</string></property></action>
+  <action name="actionFetch"><property name="text"><string>Fetch</string></property></action>
+  <action name="actionPull"><property name="text"><string>Pull</string></property></action>
+  <action name="actionMerge"><property name="text"><string>Merge</string></property></action>
  </widget>
  <resources/>
  <connections/>
