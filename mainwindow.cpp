@@ -35,6 +35,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPoint>
@@ -44,6 +45,7 @@
 #include <QSettings>
 #include <QStringList>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QTreeWidgetItem>
 #include <QTreeWidget>
@@ -769,12 +771,6 @@ void MainWindow::setupConnections()
     connect(ui->buttonCloneRepoWelcome, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
     connect(ui->buttonCommit, &QPushButton::clicked, this, &MainWindow::onCommit);
 
-    // ── 侧边栏：仓库操作 ──
-    connect(ui->sideOpenRepo, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);
-    connect(ui->sideInitRepo, &QPushButton::clicked, this, &MainWindow::initRepository);
-    connect(ui->sideCloneRepo, &QPushButton::clicked, this, &MainWindow::cloneRepositoryPrototype);
-
-    setupSidebarNav();
     setupHeaderBar();
 
     if (m_refreshButton != nullptr) {
@@ -2194,10 +2190,174 @@ void MainWindow::setupWelcomeContent()
     loadRecentRepos();
 }
 
+QIcon MainWindow::makeToolbarIcon(const QString &name, const QColor &color) const
+{
+    // 在 24x24 逻辑画布上绘制线描图标，支持高分屏。
+    const int S = 24;
+    const qreal dpr = this->devicePixelRatioF();
+    QPixmap pm(int(S * dpr), int(S * dpr));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QPen pen(color);
+    pen.setWidthF(2.0);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+
+    if (name == QStringLiteral("commit")) {
+        // 提交：对勾放进圆里
+        p.drawEllipse(QPointF(12, 12), 8.5, 8.5);
+        QPainterPath path;
+        path.moveTo(8, 12.2);
+        path.lineTo(11, 15);
+        path.lineTo(16, 9.2);
+        p.drawPath(path);
+    } else if (name == QStringLiteral("pull")) {
+        // 拉取：向下的箭头落到底线
+        p.drawLine(QPointF(12, 4), QPointF(12, 15));
+        QPainterPath a;
+        a.moveTo(7.5, 10.5);
+        a.lineTo(12, 15.5);
+        a.lineTo(16.5, 10.5);
+        p.drawPath(a);
+        p.drawLine(QPointF(6, 19), QPointF(18, 19));
+    } else if (name == QStringLiteral("push")) {
+        // 推送：向上的箭头从底线出发
+        p.drawLine(QPointF(12, 9), QPointF(12, 20));
+        QPainterPath a;
+        a.moveTo(7.5, 13.5);
+        a.lineTo(12, 8.5);
+        a.lineTo(16.5, 13.5);
+        p.drawPath(a);
+        p.drawLine(QPointF(6, 5), QPointF(18, 5));
+    } else if (name == QStringLiteral("fetch")) {
+        // 抓取：循环刷新的两段弧 + 箭头
+        p.drawArc(QRectF(5, 5, 14, 14), 40 * 16, 260 * 16);
+        QPainterPath a;
+        a.moveTo(16.5, 4.5);
+        a.lineTo(18.5, 7.2);
+        a.lineTo(15.3, 8);
+        p.drawPath(a);
+    } else if (name == QStringLiteral("pr")) {
+        // 拉取请求：两条竖线 + 分支圆点 + 汇合箭头
+        p.drawEllipse(QPointF(7, 6), 2.2, 2.2);
+        p.drawEllipse(QPointF(7, 18), 2.2, 2.2);
+        p.drawEllipse(QPointF(17, 6), 2.2, 2.2);
+        p.drawLine(QPointF(7, 8.2), QPointF(7, 15.8));
+        QPainterPath c;
+        c.moveTo(17, 8.2);
+        c.cubicTo(17, 13, 12, 12, 9.2, 15.5);
+        p.drawPath(c);
+    } else if (name == QStringLiteral("branch")) {
+        // 分支：主干竖线 + 分叉出的圆点
+        p.drawEllipse(QPointF(7, 5), 2.2, 2.2);
+        p.drawEllipse(QPointF(7, 19), 2.2, 2.2);
+        p.drawEllipse(QPointF(17, 9), 2.2, 2.2);
+        p.drawLine(QPointF(7, 7.2), QPointF(7, 16.8));
+        QPainterPath c;
+        c.moveTo(7, 12);
+        c.cubicTo(13, 12, 17, 12, 17, 11.2);
+        p.drawPath(c);
+    } else if (name == QStringLiteral("merge")) {
+        // 合并：两条支线汇入主干圆点
+        p.drawEllipse(QPointF(7, 5), 2.2, 2.2);
+        p.drawEllipse(QPointF(7, 19), 2.2, 2.2);
+        p.drawEllipse(QPointF(17, 12), 2.2, 2.2);
+        p.drawLine(QPointF(7, 7.2), QPointF(7, 16.8));
+        QPainterPath c;
+        c.moveTo(7, 9);
+        c.cubicTo(7, 12, 12, 12, 14.8, 12);
+        p.drawPath(c);
+    } else if (name == QStringLiteral("stash")) {
+        // 贮藏：托盘/收纳盒
+        p.drawRoundedRect(QRectF(4.5, 6, 15, 12), 2, 2);
+        p.drawLine(QPointF(4.5, 13), QPointF(9, 13));
+        p.drawLine(QPointF(15, 13), QPointF(19.5, 13));
+        p.drawLine(QPointF(9, 13), QPointF(10, 15));
+        p.drawLine(QPointF(15, 13), QPointF(14, 15));
+        p.drawLine(QPointF(10, 15), QPointF(14, 15));
+    } else if (name == QStringLiteral("undo")) {
+        // 撤销：逆时针回转箭头
+        p.drawArc(QRectF(5, 6, 14, 13), -20 * 16, 250 * 16);
+        QPainterPath a;
+        a.moveTo(5.5, 5.5);
+        a.lineTo(6, 9.5);
+        a.lineTo(9.8, 8.2);
+        p.drawPath(a);
+    } else if (name == QStringLiteral("ai")) {
+        // AI 审查：四角星火花 + 小星
+        QPainterPath s;
+        s.moveTo(10, 4);
+        s.cubicTo(10.6, 8.4, 11.6, 9.4, 16, 10);
+        s.cubicTo(11.6, 10.6, 10.6, 11.6, 10, 16);
+        s.cubicTo(9.4, 11.6, 8.4, 10.6, 4, 10);
+        s.cubicTo(8.4, 9.4, 9.4, 8.4, 10, 4);
+        p.drawPath(s);
+        p.drawLine(QPointF(16.5, 14.5), QPointF(18, 20));
+        p.drawLine(QPointF(14.5, 17), QPointF(20, 18.5));
+    } else if (name == QStringLiteral("tags")) {
+        // 标签：吊牌 + 穿孔
+        QPainterPath t;
+        t.moveTo(11.5, 4.5);
+        t.lineTo(19.5, 12.5);
+        t.lineTo(12.5, 19.5);
+        t.lineTo(4.5, 11.5);
+        t.lineTo(4.5, 4.5);
+        t.closeSubpath();
+        p.drawPath(t);
+        p.setBrush(color);
+        p.drawEllipse(QPointF(8, 8), 1.3, 1.3);
+        p.setBrush(Qt::NoBrush);
+    } else if (name == QStringLiteral("remote")) {
+        // 远端：云
+        QPainterPath c;
+        c.moveTo(7, 16);
+        c.cubicTo(3.5, 16, 3.5, 11, 7.5, 11);
+        c.cubicTo(8, 7, 14, 6.5, 15, 10.5);
+        c.cubicTo(19, 10, 20, 15.5, 16.5, 16);
+        c.closeSubpath();
+        p.drawPath(c);
+    } else if (name == QStringLiteral("submodule")) {
+        // 子模块：大方块内嵌小方块
+        p.drawRoundedRect(QRectF(4.5, 4.5, 11, 11), 2, 2);
+        p.drawRoundedRect(QRectF(12, 12, 7.5, 7.5), 1.5, 1.5);
+    }
+
+    p.end();
+    return QIcon(pm);
+}
+
 void MainWindow::setupCustomToolbar()
 {
-    // 新版顶部彩色工具条：每个按钮触发对应的 QAction / 槽函数。
-    // 通过 objectName 给按钮上色（见 style.qss）。
+    // 新版顶部工具条：每个按钮「彩色线描图标在上、文字在下」。
+    // 图标由 makeToolbarIcon 动态绘制，配色克制以保持清新。
+    struct TbSpec { QToolButton *btn; const char *icon; QColor color; };
+    const QList<TbSpec> specs = {
+        { ui->btnTbCommit,   "commit", QColor(0x16, 0xa3, 0x4a) },  // 绿
+        { ui->btnTbPull,     "pull",   QColor(0x2f, 0x6f, 0xed) },  // 蓝
+        { ui->btnTbPush,     "push",   QColor(0x2f, 0x6f, 0xed) },  // 蓝
+        { ui->btnTbFetch,    "fetch",  QColor(0x0e, 0xa5, 0xe9) },  // 天蓝
+        { ui->btnTbPr,       "pr",     QColor(0xf5, 0x9e, 0x0b) },  // 琥珀
+        { ui->btnTbBranch,   "branch", QColor(0x0d, 0x94, 0x88) },  // 青绿
+        { ui->btnTbMerge,    "merge",  QColor(0x0d, 0x94, 0x88) },  // 青绿
+        { ui->btnTbStash,    "stash",  QColor(0xf5, 0x9e, 0x0b) },  // 琥珀
+        { ui->btnTbUndo,     "undo",     QColor(0x64, 0x74, 0x8b) },  // 灰蓝
+        { ui->btnTbTags,     "tags",     QColor(0xf5, 0x9e, 0x0b) },  // 琥珀
+        { ui->btnTbRemote,   "remote",   QColor(0x0e, 0xa5, 0xe9) },  // 天蓝
+        { ui->btnTbSubmodule,"submodule",QColor(0x64, 0x74, 0x8b) },  // 灰蓝
+        { ui->btnTbAiReview, "ai",       QColor(0x8b, 0x5c, 0xf6) },  // 紫
+    };
+    for (const TbSpec &s : specs) {
+        s.btn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        s.btn->setIcon(makeToolbarIcon(QString::fromLatin1(s.icon), s.color));
+        s.btn->setIconSize(QSize(24, 24));
+        s.btn->setCursor(Qt::PointingHandCursor);
+    }
+
     ui->btnTbCommit->setObjectName(QStringLiteral("btnTbCommit"));
 
     connect(ui->btnTbCommit, &QToolButton::clicked, this, [this]() {
@@ -2222,66 +2382,15 @@ void MainWindow::setupCustomToolbar()
     // ── 撤销：提供两个安全选项的菜单 ──
     connect(ui->btnTbUndo, &QToolButton::clicked, this, [this]() { showUndoMenu(); });
 
+    // ── 标签 / 远端 / 子模块：原导航栏迁移到工具条 ──
+    connect(ui->btnTbTags, &QToolButton::clicked, this, [this]() { showTagsDialog(); });
+    connect(ui->btnTbRemote, &QToolButton::clicked, this, [this]() { m_remoteAction->trigger(); });
+    connect(ui->btnTbSubmodule, &QToolButton::clicked, this, [this]() { showSubmoduleInfo(); });
+
     // ── AI 审查 ──
     connect(ui->btnTbAiReview, &QToolButton::clicked, this, [this]() { runAiReview(); });
 }
 
-void MainWindow::setupSidebarNav()
-{
-    // 导航按钮：互斥选中，点击切换右侧内容焦点或打开对应对话框。
-    auto uncheckAll = [this]() {
-        const QList<QPushButton *> navs = {
-            ui->navWorkspace, ui->navHistory, ui->navBranch, ui->navTags,
-            ui->navRemote, ui->navStaging, ui->navStash, ui->navSubmodule};
-        for (QPushButton *b : navs) {
-            b->setChecked(false);
-        }
-    };
-
-    connect(ui->navWorkspace, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navWorkspace->setChecked(true);
-        onCloseDiffView();
-    });
-    connect(ui->navHistory, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navHistory->setChecked(true);
-        onRefreshHistory();
-        ui->treeHistory->setFocus();
-    });
-    connect(ui->navBranch, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navBranch->setChecked(true);
-        ui->actionSwitchBranch->trigger();
-    });
-    connect(ui->navTags, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navTags->setChecked(true);
-        showTagsDialog();
-    });
-    connect(ui->navRemote, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navRemote->setChecked(true);
-        m_remoteAction->trigger();
-    });
-    connect(ui->navStaging, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navStaging->setChecked(true);
-        ui->checkChangedOnly->setChecked(true);
-        onRefreshFileStatus();
-    });
-    connect(ui->navStash, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navStash->setChecked(true);
-        onStashAction();
-    });
-    connect(ui->navSubmodule, &QPushButton::clicked, this, [this, uncheckAll]() {
-        uncheckAll(); ui->navSubmodule->setChecked(true);
-        showSubmoduleInfo();
-    });
-    connect(ui->navSettings, &QPushButton::clicked, this, [this]() {
-        QMenu menu(this);
-        menu.addAction(ui->actionAiSettings);
-        menu.addAction(ui->actionPreferences);
-        menu.addSeparator();
-        menu.addAction(ui->actionHelpDocs);
-        menu.addAction(ui->actionAbout);
-        menu.exec(ui->navSettings->mapToGlobal(QPoint(ui->navSettings->width(), 0)));
-    });
-}
 
 void MainWindow::setupHeaderBar()
 {

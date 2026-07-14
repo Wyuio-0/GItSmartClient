@@ -85,39 +85,29 @@ QMainWindow {
     border-bottom: 1px solid #e3e8ef;
 }
 
+/* 卡片式功能按钮：彩色线描图标在上、文字在下，白底、悬停轻微泛蓝。
+   图标颜色在代码中动态绘制（见 setupCustomToolbar）。 */
 #frameToolStrip QToolButton {
-    color: #ffffff;
-    font-size: 13px;
+    color: #475569;
+    background-color: #ffffff;
+    font-size: 12px;
     font-weight: 600;
-    padding: 8px 16px;
-    border: none;
-    border-radius: 8px;
-    min-height: 20px;
+    padding: 8px 6px;
+    border: 1px solid #eaeef4;
+    border-radius: 12px;
+    min-width: 60px;
+    min-height: 52px;
 }
 
-#frameToolStrip QToolButton:hover { }
-#frameToolStrip QToolButton:pressed { padding-top: 9px; padding-bottom: 7px; }
-
-#btnTbCommit   { background-color: #2f6fed; }
-#btnTbCommit:hover   { background-color: #1d5fe0; }
-#btnTbPull     { background-color: #16a34a; }
-#btnTbPull:hover     { background-color: #128a3f; }
-#btnTbPush     { background-color: #ea580c; }
-#btnTbPush:hover     { background-color: #d24d08; }
-#btnTbFetch    { background-color: #0891b2; }
-#btnTbFetch:hover    { background-color: #077e9b; }
-#btnTbPr       { background-color: #7c3aed; }
-#btnTbPr:hover       { background-color: #6d28d9; }
-#btnTbBranch   { background-color: #0d9488; }
-#btnTbBranch:hover   { background-color: #0b8177; }
-#btnTbMerge    { background-color: #9333ea; }
-#btnTbMerge:hover    { background-color: #8228d4; }
-#btnTbStash    { background-color: #d97706; }
-#btnTbStash:hover    { background-color: #c26a05; }
-#btnTbUndo     { background-color: #64748b; }
-#btnTbUndo:hover     { background-color: #556275; }
-#btnTbAiReview { background-color: #db2777; }
-#btnTbAiReview:hover { background-color: #c51f6a; }
+#frameToolStrip QToolButton:hover {
+    background-color: #f5f8ff;
+    border-color: #cbd9f5;
+    color: #2f6fed;
+}
+#frameToolStrip QToolButton:pressed {
+    background-color: #eaf1ff;
+    border-color: #b8caf0;
+}
 
 #frameToolStrip QToolButton::menu-indicator { image: none; width: 0; }
 
@@ -126,49 +116,7 @@ QMainWindow {
     max-width: 1px;
 }
 
-/* ===== 左侧边栏 ===== */
-#frameSidebar {
-    background-color: #f7f8fa;
-    border-right: 1px solid #e3e8ef;
-}
-
-#labelNavSection, #labelRepoSection {
-    color: #9aa4b2;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    padding: 4px 8px;
-    margin-top: 4px;
-}
-
-#frameSidebar QPushButton {
-    text-align: left;
-    padding: 9px 14px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: #374151;
-    font-size: 14px;
-    font-weight: 500;
-}
-
-#frameSidebar QPushButton:hover {
-    background-color: #eaeef4;
-}
-
-#navWorkspace:checked, #navHistory:checked, #navBranch:checked,
-#navTags:checked, #navRemote:checked, #navStaging:checked,
-#navStash:checked, #navSubmodule:checked {
-    background-color: #e5edfd;
-    color: #2f6fed;
-    font-weight: 600;
-}
-
-#sideOpenRepo, #sideInitRepo, #sideCloneRepo, #navSettings {
-    color: #4b5563;
-}
-
-/* ===== 三栏面板 ===== */
+/* ===== 主面板 ===== */
 #colChanges {
     background-color: #ffffff;
     border-right: 1px solid #eef1f5;

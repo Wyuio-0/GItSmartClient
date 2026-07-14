@@ -1,6 +1,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <QIcon>
 #include <QMainWindow>
 #include <QVector>
 
@@ -54,6 +55,8 @@ private:
     // ── My UI setup ──
     void setupPrototypeData();
     void setupCustomToolbar();
+    // 为顶部工具条按钮动态绘制线描图标（不依赖外部图片资源）。
+    QIcon makeToolbarIcon(const QString &name, const QColor &color) const;
     void setupLightIndicator();
     void setupWelcomeContent();
     void setupWorkspaceHeader();
@@ -111,7 +114,6 @@ private:
 
     // ── New UI: header bar / sidebar nav / toolbar helpers ──
     void setupHeaderBar();
-    void setupSidebarNav();
     void updateHeaderInfo();
     void openPullRequestPage();
     void showUndoMenu();
