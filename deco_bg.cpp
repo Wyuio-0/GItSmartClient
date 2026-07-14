@@ -2,6 +2,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
+#include <QRadialGradient>
 #include <QResizeEvent>
 
 DecoBg::DecoBg(QWidget *parent)
@@ -44,36 +45,36 @@ void DecoBg::paintEvent(QPaintEvent *)
     painter.setBrush(windowColor);
     painter.drawRect(rect());
 
-    // ---- 柔和角落光晕：由系统高亮色淡淡透出 ----
-    QColor accent = pal.color(QPalette::Highlight);
-    const auto glow = [&accent](int alpha) {
-        QColor c = accent;
-        c.setAlpha(alpha);
-        return c;
+    // ---- 浅色空间毛玻璃底：多彩柔和高斯光晕，供半透明卡片透出 ----
+    // 用径向渐变模拟高斯模糊的色块（中心浓、边缘化开为透明）。
+    struct Blob {
+        float cx, cy;      // 中心（相对宽高的比例）
+        float radius;      // 半径（相对较短边）
+        QColor color;      // 色相（低饱和浅色）
+        int alpha;         // 中心透明度
     };
-    struct Corner {
-        int cx, cy, rx, ry;
-        float rot;
-        QColor color;
+    const int side = qMin(w, h);
+    const Blob blobs[] = {
+        {0.12f, 0.05f, 0.55f, QColor(0x4f, 0x8a, 0xf0), 46},  // 蓝
+        {0.92f, 0.02f, 0.50f, QColor(0x8b, 0x6f, 0xf0), 40},  // 紫
+        {0.05f, 0.95f, 0.52f, QColor(0x35, 0xc0, 0xb0), 38},  // 青
+        {0.95f, 0.90f, 0.55f, QColor(0xf0, 0x9a, 0xc0), 34},  // 粉
+        {0.55f, 0.45f, 0.45f, QColor(0x7a, 0xc0, 0xf0), 26},  // 中央淡蓝
     };
-    const Corner corners[] = {
-        {-30, -20, 260, 180, -10.0f, glow(22)},
-        {w - 100, -15, 240, 170, 12.0f,  glow(16)},
-        {-40, h - 150, 220, 160, 8.0f,   glow(18)},
-        {w - 90, h - 160, 250, 180, -14.0f, glow(14)},
-    };
-    for (const auto &c : corners) {
-        painter.save();
-        painter.translate(c.cx + c.rx / 2, c.cy + c.ry / 2);
-        painter.rotate(c.rot);
-        painter.setBrush(c.color);
-        painter.drawEllipse(QPointF(0, 0), c.rx, c.ry);
-        painter.restore();
+    for (const auto &b : blobs) {
+        const QPointF center(w * b.cx, h * b.cy);
+        const qreal r = side * b.radius;
+        QRadialGradient grad(center, r);
+        QColor c0 = b.color; c0.setAlpha(b.alpha);
+        QColor c1 = b.color; c1.setAlpha(0);
+        grad.setColorAt(0.0, c0);
+        grad.setColorAt(1.0, c1);
+        painter.setBrush(grad);
+        painter.drawEllipse(center, r, r);
     }
 
     // ---- Git branch silhouette ----
     // Scale to fit the page, keep it subtle
-    const int side = qMin(w, h);
     const float scale = side / 700.0f;
     const float cx = w * 0.55f;
     const float cy = h * 0.50f;
@@ -127,7 +128,9 @@ void DecoBg::paintEvent(QPaintEvent *)
 
     // Extra flair: small tag/label off to the side
     painter.setPen(Qt::NoPen);
-    painter.setBrush(glow(35));
+    QColor tagColor = pal.color(QPalette::Highlight);
+    tagColor.setAlpha(35);
+    painter.setBrush(tagColor);
     painter.drawRoundedRect(QRectF(260, -30, 70, 40), 10, 10);
 
     painter.restore();

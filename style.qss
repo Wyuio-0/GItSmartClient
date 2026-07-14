@@ -19,10 +19,10 @@ QMainWindow {
     background: transparent;
 }
 
-/* ===== 顶部标题栏 ===== */
+/* ===== 顶部标题栏（磨砂玻璃）===== */
 #frameHeaderBar {
-    background-color: #ffffff;
-    border-bottom: 1px solid #e3e8ef;
+    background-color: rgba(255, 255, 255, 0.55);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.6);
 }
 
 #labelLogo {
@@ -39,8 +39,8 @@ QMainWindow {
 }
 
 #btnHeaderRepo, #btnHeaderBranch {
-    background-color: #f3f5f9;
-    border: 1px solid #e3e8ef;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.65);
     border-radius: 8px;
     padding: 6px 14px;
     font-weight: 500;
@@ -48,65 +48,65 @@ QMainWindow {
 }
 
 #btnHeaderRepo:hover, #btnHeaderBranch:hover {
-    background-color: #e9eef7;
-    border-color: #c7d2e5;
+    background-color: rgba(255, 255, 255, 0.8);
+    border-color: rgba(120, 160, 235, 0.5);
 }
 
 #btnHeaderRepo::menu-indicator, #btnHeaderBranch::menu-indicator,
 #btnHeaderSettings::menu-indicator { image: none; width: 0; }
 
 #editHeaderSearch {
-    background-color: #f3f5f9;
-    border: 1px solid #e3e8ef;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.65);
     border-radius: 8px;
     padding: 6px 12px;
 }
 
 #editHeaderSearch:focus {
-    border-color: #2f6fed;
-    background-color: #ffffff;
+    border-color: rgba(47, 111, 237, 0.7);
+    background-color: rgba(255, 255, 255, 0.85);
 }
 
 #btnHeaderSettings {
-    background-color: #f3f5f9;
-    border: 1px solid #e3e8ef;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.65);
     border-radius: 8px;
     font-size: 16px;
     color: #374151;
 }
 
 #btnHeaderSettings:hover {
-    background-color: #e9eef7;
+    background-color: rgba(255, 255, 255, 0.8);
 }
 
-/* ===== 彩色工具条 ===== */
+/* ===== 工具条（磨砂玻璃）===== */
 #frameToolStrip {
-    background-color: #ffffff;
-    border-bottom: 1px solid #e3e8ef;
+    background-color: rgba(255, 255, 255, 0.4);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.5);
 }
 
 /* 卡片式功能按钮：彩色线描图标在上、文字在下，白底、悬停轻微泛蓝。
    图标颜色在代码中动态绘制（见 setupCustomToolbar）。 */
 #frameToolStrip QToolButton {
     color: #475569;
-    background-color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.45);
     font-size: 12px;
     font-weight: 600;
     padding: 8px 6px;
-    border: 1px solid #eaeef4;
-    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 14px;
     min-width: 60px;
     min-height: 52px;
 }
 
 #frameToolStrip QToolButton:hover {
-    background-color: #f5f8ff;
-    border-color: #cbd9f5;
+    background-color: rgba(255, 255, 255, 0.75);
+    border-color: rgba(120, 160, 235, 0.55);
     color: #2f6fed;
 }
 #frameToolStrip QToolButton:pressed {
-    background-color: #eaf1ff;
-    border-color: #b8caf0;
+    background-color: rgba(230, 240, 255, 0.85);
+    border-color: rgba(120, 160, 235, 0.7);
 }
 
 #frameToolStrip QToolButton::menu-indicator { image: none; width: 0; }
@@ -116,21 +116,24 @@ QMainWindow {
     max-width: 1px;
 }
 
-/* ===== 主面板 ===== */
+/* ===== 主面板（磨砂玻璃卡片，去边框浮起）===== */
 #colChanges {
-    background-color: #ffffff;
-    border-right: 1px solid #eef1f5;
+    background-color: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 16px;
+    margin: 10px 5px 10px 10px;
 }
 
 #pageFilePreview, #pageHistoryView {
-    background-color: #ffffff;
-    border: none;
-    border-left: 1px solid #eef1f5;
+    background-color: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 16px;
+    margin: 10px 10px 10px 5px;
 }
 
 QSplitter::handle {
-    background-color: #eef1f5;
-    width: 1px;
+    background-color: transparent;
+    width: 6px;
 }
 
 #labelChangesTitle, #labelPreviewTitle, #labelHistoryTitle, #labelCommitTitle {
@@ -149,11 +152,11 @@ QSplitter::handle {
     font-size: 12px;
 }
 
-/* ===== 提交卡片 ===== */
+/* ===== 提交卡片（磨砂玻璃）===== */
 #frameCommitBar {
-    background-color: #f7f9fc;
-    border: 1px solid #e3e8ef;
-    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 12px;
 }
 
 #labelCommitHint {
@@ -185,20 +188,23 @@ QSplitter::handle {
 
 /* ===== 输入框 / 复选框 ===== */
 QLineEdit {
-    background-color: #ffffff;
-    border: 1px solid #e3e8ef;
+    background-color: rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.65);
     border-radius: 8px;
     padding: 7px 12px;
     selection-background-color: #2f6fed;
 }
-QLineEdit:focus { border-color: #2f6fed; }
+QLineEdit:focus {
+    border-color: rgba(47, 111, 237, 0.7);
+    background-color: rgba(255, 255, 255, 0.9);
+}
 
 QCheckBox { color: #4b5563; spacing: 6px; }
 
-/* ===== 树 / 列表 ===== */
+/* ===== 树 / 列表（透明底，融入磨砂卡片）===== */
 QTreeWidget, QListWidget {
-    background-color: #ffffff;
-    border: 1px solid #eef1f5;
+    background-color: transparent;
+    border: none;
     border-radius: 8px;
     outline: none;
     padding: 4px;
@@ -219,10 +225,10 @@ QTreeWidget::item:hover, QListWidget::item:hover {
 }
 
 QHeaderView::section {
-    background-color: #f7f8fa;
+    background-color: transparent;
     color: #6b7280;
     border: none;
-    border-bottom: 1px solid #eef1f5;
+    border-bottom: 1px solid rgba(200, 210, 225, 0.5);
     padding: 6px 8px;
     font-weight: 600;
 }
@@ -231,8 +237,8 @@ QTreeWidget::branch { background: transparent; }
 
 /* ===== 提交图谱（VSCode 风格，自绘委托） ===== */
 #treeHistory {
-    background-color: #ffffff;
-    border: 1px solid #eef1f5;
+    background-color: transparent;
+    border: none;
     border-radius: 8px;
     padding: 2px;
     outline: none;
@@ -250,9 +256,9 @@ QTreeWidget::branch { background: transparent; }
 
 /* ===== 差异视图 ===== */
 #textDiffView {
-    background-color: #ffffff;
-    border: 1px solid #eef1f5;
-    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 10px;
     font-family: 'Consolas', 'Courier New', monospace;
     font-size: 13px;
 }
@@ -270,11 +276,11 @@ QTreeWidget::branch { background: transparent; }
     background-color: #e9eef7;
 }
 
-/* ===== 欢迎页 ===== */
+/* ===== 欢迎页（磨砂玻璃卡片）===== */
 #frameWelcomeCard {
-    background-color: #ffffff;
-    border: 1px solid #e3e8ef;
-    border-radius: 18px;
+    background-color: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 22px;
     max-width: 640px;
 }
 

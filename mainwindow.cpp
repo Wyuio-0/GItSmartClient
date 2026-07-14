@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -2147,6 +2148,18 @@ void MainWindow::setupDecoBackground()
     // 工作区页面也需要装饰背景
     auto *workspaceDeco = new DecoBg(this);
     workspaceDeco->attachTo(ui->pageWorkspace);
+
+    // 磨砂玻璃卡片的柔和投影，营造"悬浮"层次（QSS 无 box-shadow，用图形特效）。
+    const auto addSoftShadow = [](QWidget *card, int blur, int dy, int alpha) {
+        if (card == nullptr) return;
+        auto *shadow = new QGraphicsDropShadowEffect(card);
+        shadow->setBlurRadius(blur);
+        shadow->setOffset(0, dy);
+        shadow->setColor(QColor(60, 90, 150, alpha));
+        card->setGraphicsEffect(shadow);
+    };
+    addSoftShadow(ui->frameWelcomeCard, 48, 12, 70);
+    addSoftShadow(ui->frameCommitBar, 28, 6, 45);
 }
 
 void MainWindow::setupWelcomeContent()
