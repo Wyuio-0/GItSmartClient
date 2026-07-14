@@ -779,6 +779,103 @@ QString GitService::getConflictContent(const QString &repoPath,
     return content;
 }
 
+GitService::Result GitService::getConflictFiles(const QString &repoPath,
+                                                  QStringList *files,
+                                                  QString *errorHint)
+{
+    if (files != nullptr) {
+        files->clear();
+    }
+    if (errorHint != nullptr) {
+        errorHint->clear();
+    }
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    const Result result = runGitCommand(repoPath,
+        QStringList{QStringLiteral("diff"),
+                    QStringLiteral("--name-only"),
+                    QStringLiteral("--diff-filter=U")},
+        10000);
+    if (!result.success) {
+        if (errorHint != nullptr) {
+            *errorHint = result.standardError;
+        }
+        return result;
+    }
+
+    if (files != nullptr) {
+        const QStringList lines = result.standardOutput.split(
+            QStringLiteral("\n"), Qt::SkipEmptyParts);
+        for (const QString &line : lines) {
+            const QString trimmed = line.trimmed();
+            if (!trimmed.isEmpty()) {
+                files->append(trimmed);
+            }
+        }
+    }
+    return result;
+}
+
+GitService::ConflictVersions GitService::getConflictVersions(
+    const QString &repoPath, const QString &filePath)
+{
+    ConflictVersions versions;
+
+    const Result baseResult = runGitCommand(repoPath,
+        QStringList{QStringLiteral("show"), QStringLiteral(":1:") + filePath}, 5000);
+    if (baseResult.success) {
+        versions.base = baseResult.standardOutput;
+    }
+
+    const Result oursResult = runGitCommand(repoPath,
+        QStringList{QStringLiteral("show"), QStringLiteral(":2:") + filePath}, 5000);
+    if (oursResult.success) {
+        versions.ours = oursResult.standardOutput;
+    }
+
+    const Result theirsResult = runGitCommand(repoPath,
+        QStringList{QStringLiteral("show"), QStringLiteral(":3:") + filePath}, 5000);
+    if (theirsResult.success) {
+        versions.theirs = theirsResult.standardOutput;
+    }
+
+    return versions;
+}
+
+GitService::Result GitService::resolveConflictFile(const QString &repoPath,
+                                                     const QString &filePath,
+                                                     const QString &resolvedContent)
+{
+    if (repoPath.isEmpty()) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("当前未打开仓库。");
+        return result;
+    }
+
+    const QString fullPath = repoPath + QStringLiteral("/") + filePath;
+    QFile file(fullPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        Result result;
+        result.success = false;
+        result.standardError = QStringLiteral("无法写入文件：%1").arg(fullPath);
+        return result;
+    }
+
+    file.write(resolvedContent.toUtf8());
+    file.close();
+
+    // git add 标记为已解决
+    const Result addResult = runGitCommand(repoPath,
+        QStringList{QStringLiteral("add"), QStringLiteral("--"), filePath}, 5000);
+    return addResult;
+}
+
 GitService::Result GitService::pullBranch(const QString &repoPath,
                                            const QString &remote,
                                            const QString &branch)

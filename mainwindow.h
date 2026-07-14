@@ -118,6 +118,7 @@ private:
     void openPullRequestPage();
     void showUndoMenu();
     void runAiReview();
+    void onSemanticDiff();
     void showTagsDialog();
     void showSubmoduleInfo();
 

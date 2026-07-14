@@ -138,6 +138,25 @@ public:
     // 返回文件原始文本；读取失败返回空串。
     static QString getConflictContent(const QString &repoPath, const QString &filePath);
 
+    // 列出所有存在冲突的文件（git diff --name-only --diff-filter=U）。
+    static Result getConflictFiles(const QString &repoPath,
+                                    QStringList *files,
+                                    QString *errorHint = nullptr);
+
+    // 获取冲突文件的三个版本（:1:file / :2:file / :3:file）。
+    struct ConflictVersions {
+        QString base;    // :1:file（共同祖先）
+        QString ours;    // :2:file（当前分支 / HEAD）
+        QString theirs;  // :3:file（合并进来的分支）
+    };
+    static ConflictVersions getConflictVersions(const QString &repoPath,
+                                                 const QString &filePath);
+
+    // 写入冲突解决结果并暂存（write + git add）。
+    static Result resolveConflictFile(const QString &repoPath,
+                                       const QString &filePath,
+                                       const QString &resolvedContent);
+
     // 从远端拉取更新（git pull <remote> <branch>）。
     // 不传参数时使用当前分支的上游跟踪。
     static Result pullBranch(const QString &repoPath,
