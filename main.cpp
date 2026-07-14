@@ -3,12 +3,16 @@
 #include <QApplication>
 #include <QFile>
 #include <QDir>
+#include <QIcon>
 #include <QPalette>
 #include <QStyleFactory>
 
 int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);
+
+    // 应用程序窗口图标（标题栏 / 任务栏 / Alt+Tab）
+    a.setWindowIcon(QIcon(QStringLiteral(":/app.png")));
 
     // 固定使用 Fusion 风格 + 浅色调色板，保证界面外观与设计稿一致，
     // 不随系统深浅主题变化（diff/冲突高亮等也依赖稳定的浅色底）。
