@@ -21,6 +21,10 @@ SOURCES += \
     branch_dialog.cpp \
     clone_dialog.cpp \
     commit_graph_delegate.cpp \
+    conflict_resolve_dialog.cpp \
+    conflict_resolver.cpp \
+    conversational_git.cpp \
+    conversational_git_dialog.cpp \
     deco_bg.cpp \
     gitservice.cpp \
     help_dialog.cpp \
@@ -31,7 +35,9 @@ SOURCES += \
     navbutton.cpp \
     preferences_dialog.cpp \
     remote_dialog.cpp \
-    remote_branch_dialog.cpp
+    remote_branch_dialog.cpp \
+    semantic_diff.cpp \
+    semantic_diff_dialog.cpp
 
 HEADERS += \
     ai_helper.h \
@@ -39,6 +45,10 @@ HEADERS += \
     branch_dialog.h \
     clone_dialog.h \
     commit_graph_delegate.h \
+    conflict_resolve_dialog.h \
+    conflict_resolver.h \
+    conversational_git.h \
+    conversational_git_dialog.h \
     deco_bg.h \
     gitservice.h \
     help_dialog.h \
@@ -48,7 +58,9 @@ HEADERS += \
     navbutton.h \
     preferences_dialog.h \
     remote_dialog.h \
-    remote_branch_dialog.h
+    remote_branch_dialog.h \
+    semantic_diff.h \
+    semantic_diff_dialog.h
 
 FORMS += \
     ai_settings_dialog.ui \

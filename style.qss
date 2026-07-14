@@ -118,6 +118,12 @@ QMainWindow {
 #btnTbUndo:hover     { background-color: #556275; }
 #btnTbAiReview { background-color: #db2777; }
 #btnTbAiReview:hover { background-color: #c51f6a; }
+#btnTbAiChat   { background-color: #0891b2; }
+#btnTbAiChat:hover   { background-color: #077e9b; }
+#btnTbAiConflict     { background-color: #dc2626; }
+#btnTbAiConflict:hover { background-color: #b91c1c; }
+#btnTbAiSemantic   { background-color: #7c3aed; }
+#btnTbAiSemantic:hover { background-color: #6d28d9; }
 
 #frameToolStrip QToolButton::menu-indicator { image: none; width: 0; }
 

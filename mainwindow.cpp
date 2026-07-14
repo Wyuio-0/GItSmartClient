@@ -5,6 +5,9 @@
 #include "branch_dialog.h"
 #include "clone_dialog.h"
 #include "commit_graph_delegate.h"
+#include "conflict_resolve_dialog.h"
+#include "conversational_git_dialog.h"
+#include "semantic_diff_dialog.h"
 #include "deco_bg.h"
 #include "gitservice.h"
 #include "help_dialog.h"
@@ -430,17 +433,20 @@ void MainWindow::setupConnections()
 
             if (errorMsg.contains(QStringLiteral("CONFLICT"), Qt::CaseInsensitive)
                 || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
-                QMessageBox::warning(this,
-                                     QStringLiteral("合并产生冲突"),
-                                     QStringLiteral("合并「%1」时产生了冲突。\n\n"
-                                                    "冲突文件已在左侧文件列表中以「⚠ 冲突」标出：\n"
-                                                    "· 单击文件可在右侧预览区查看冲突内容（绿色=我们的，蓝色=他们的）\n"
-                                                    "· 右键冲突文件可选择『使用我们的/他们的版本』『手动编辑』或『标记为已解决』\n"
-                                                    "· 全部解决并暂存后，填写提交信息点击提交即可完成合并\n\n"
-                                                    "冲突详情：\n%2")
-                                         .arg(branch, errorMsg));
                 refreshStatusBar(QStringLiteral("合并冲突：%1").arg(branch));
                 onRefreshFileStatus();
+                const QMessageBox::StandardButton reply = QMessageBox::question(
+                    this,
+                    QStringLiteral("合并产生冲突"),
+                    QStringLiteral("合并「%1」时产生了冲突。\n\n是否使用 AI 智能调解冲突？\n\n"
+                                   "（选择否将手动解决冲突）").arg(branch),
+                    QMessageBox::Yes | QMessageBox::No,
+                    QMessageBox::Yes);
+                if (reply == QMessageBox::Yes) {
+                    ConflictResolveDialog dlg(m_currentRepoPath, branch, this);
+                    dlg.exec();
+                    onRefreshFileStatus();
+                }
                 return;
             }
 
@@ -571,17 +577,22 @@ void MainWindow::setupConnections()
 
             if (errorMsg.contains(QStringLiteral("CONFLICT"), Qt::CaseInsensitive)
                 || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
-                QMessageBox::warning(this,
-                                     QStringLiteral("拉取产生冲突"),
-                                     QStringLiteral("从「%1/%2」拉取时产生了冲突。\n\n"
-                                                    "冲突文件已在左侧文件列表中以「⚠ 冲突」标出：\n"
-                                                    "· 单击文件可在右侧预览区查看冲突内容（绿色=我们的，蓝色=他们的）\n"
-                                                    "· 右键冲突文件可选择『使用我们的/他们的版本』『手动编辑』或『标记为已解决』\n"
-                                                    "· 全部解决并暂存后，填写提交信息点击提交即可完成合并\n\n"
-                                                    "冲突详情：\n%3")
-                                         .arg(remoteName, remoteBranch, errorMsg));
                 refreshStatusBar(QStringLiteral("Pull 冲突：%1/%2").arg(remoteName, remoteBranch));
                 onRefreshFileStatus();
+                const QMessageBox::StandardButton reply = QMessageBox::question(
+                    this,
+                    QStringLiteral("拉取产生冲突"),
+                    QStringLiteral("从「%1/%2」拉取时产生了冲突。\n\n是否使用 AI 智能调解冲突？\n\n"
+                                   "（选择否将手动解决冲突）").arg(remoteName, remoteBranch),
+                    QMessageBox::Yes | QMessageBox::No,
+                    QMessageBox::Yes);
+                if (reply == QMessageBox::Yes) {
+                    ConflictResolveDialog dlg(m_currentRepoPath,
+                                              QStringLiteral("%1/%2").arg(remoteName, remoteBranch),
+                                              this);
+                    dlg.exec();
+                    onRefreshFileStatus();
+                }
                 return;
             }
 
@@ -1463,6 +1474,7 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
 
     menu.addSeparator();
     QAction *actionInfo = menu.addAction(QStringLiteral("查看文件状态"));
+    QAction *actionSemanticDiff = menu.addAction(QStringLiteral("🔮 AI 语义分析"));
 
     if (menu.actions().isEmpty()) {
         return;
@@ -1600,6 +1612,20 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
         QMessageBox::information(this,
                                  QStringLiteral("文件状态"),
                                  QStringLiteral("%1\n状态：%2").arg(path, item->text(StatusColumn)));
+    } else if (chosen == actionSemanticDiff) {
+        QString diffContent;
+        GitService::Result diffResult = GitService::getFileDiff(m_currentRepoPath, path, false);
+        if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+            diffContent = diffResult.standardOutput;
+        } else {
+            diffResult = GitService::getFileDiff(m_currentRepoPath, path, true);
+            if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+                diffContent = diffResult.standardOutput;
+            }
+        }
+        SemanticDiffDialog dlg(path, diffContent, m_currentRepoPath, this);
+        dlg.exec();
+        refreshStatusBar(QStringLiteral("AI 语义 Diff 完成：%1").arg(path));
     }
 }
 
@@ -2224,6 +2250,76 @@ void MainWindow::setupCustomToolbar()
 
     // ── AI 审查 ──
     connect(ui->btnTbAiReview, &QToolButton::clicked, this, [this]() { runAiReview(); });
+
+    // ── AI 对话 ──
+    QToolButton *btnAiChat = new QToolButton(ui->frameToolStrip);
+    btnAiChat->setText(QStringLiteral("AI 对话"));
+    btnAiChat->setObjectName(QStringLiteral("btnTbAiChat"));
+    btnAiChat->setToolTip(QStringLiteral("用自然语言操作 Git（如：帮我把 main 合并进来）"));
+    auto *toolStripLayout = qobject_cast<QHBoxLayout *>(ui->frameToolStrip->layout());
+    if (toolStripLayout != nullptr) {
+        // 在 AI 审查按钮之后、spacer 之前插入
+        int spacerIdx = toolStripLayout->indexOf(
+            toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
+        if (spacerIdx < 0) spacerIdx = toolStripLayout->count() - 1;
+        toolStripLayout->insertWidget(spacerIdx, btnAiChat);
+    }
+    connect(btnAiChat, &QToolButton::clicked, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            return;
+        }
+        ConversationalGitDialog dlg(m_currentRepoPath, this);
+        dlg.exec();
+        onRefreshFileStatus();
+    });
+
+    // ── AI 调解冲突 ──
+    QToolButton *btnAiConflict = new QToolButton(ui->frameToolStrip);
+    btnAiConflict->setText(QStringLiteral("AI 调解"));
+    btnAiConflict->setObjectName(QStringLiteral("btnTbAiConflict"));
+    btnAiConflict->setToolTip(QStringLiteral("AI 智能调解合并冲突"));
+    if (toolStripLayout != nullptr) {
+        int spacerIdx = toolStripLayout->indexOf(
+            toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
+        if (spacerIdx < 0) spacerIdx = toolStripLayout->count() - 1;
+        toolStripLayout->insertWidget(spacerIdx, btnAiConflict);
+    }
+    connect(btnAiConflict, &QToolButton::clicked, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            return;
+        }
+        if (!GitService::isMergeInProgress(m_currentRepoPath)) {
+            QMessageBox::information(this,
+                                     QStringLiteral("没有冲突"),
+                                     QStringLiteral("当前没有未完成的合并或冲突。\n"
+                                                    "请先执行 Merge 或 Pull 产生冲突后再使用此功能。"));
+            return;
+        }
+        ConflictResolveDialog dlg(m_currentRepoPath, QStringLiteral("合并分支"), this);
+        if (dlg.exec() == QDialog::Accepted) {
+            refreshStatusBar(QStringLiteral("AI 冲突调解完成"));
+            onRefreshFileStatus();
+        }
+    });
+
+    // ── AI 语义 Diff ──
+    QToolButton *btnAiSemantic = new QToolButton(ui->frameToolStrip);
+    btnAiSemantic->setText(QStringLiteral("AI 语义"));
+    btnAiSemantic->setObjectName(QStringLiteral("btnTbAiSemantic"));
+    btnAiSemantic->setToolTip(QStringLiteral("AI 语义级 Diff：理解代码变更意图而非行级差异"));
+    if (toolStripLayout != nullptr) {
+        int spacerIdx = toolStripLayout->indexOf(
+            toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
+        if (spacerIdx < 0) spacerIdx = toolStripLayout->count() - 1;
+        toolStripLayout->insertWidget(spacerIdx, btnAiSemantic);
+    }
+    connect(btnAiSemantic, &QToolButton::clicked, this, [this]() {
+        onSemanticDiff();
+    });
 }
 
 void MainWindow::setupSidebarNav()
@@ -2536,6 +2632,48 @@ void MainWindow::runAiReview()
         QMessageBox::information(this, QStringLiteral("AI 代码审查结果"), result);
         refreshStatusBar(QStringLiteral("AI 代码审查完成"));
     }
+}
+
+void MainWindow::onSemanticDiff()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                 QStringLiteral("请先打开一个 Git 仓库。"));
+        return;
+    }
+
+    // 获取当前选中的文件
+    QString filePath;
+    if (ui->treeFiles != nullptr) {
+        QTreeWidgetItem *item = ui->treeFiles->currentItem();
+        if (item != nullptr) {
+            const QString kind = item->data(0, KindRole).toString();
+            if (kind == QStringLiteral("file")) {
+                filePath = item->data(0, FullPathRole).toString();
+            }
+        }
+    }
+
+    if (filePath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未选中文件"),
+                                 QStringLiteral("请先在左侧文件列表中点击选中一个文件。"));
+        return;
+    }
+
+    QString diffContent;
+    GitService::Result diffResult = GitService::getFileDiff(m_currentRepoPath, filePath, false);
+    if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+        diffContent = diffResult.standardOutput;
+    } else {
+        diffResult = GitService::getFileDiff(m_currentRepoPath, filePath, true);
+        if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+            diffContent = diffResult.standardOutput;
+        }
+    }
+
+    SemanticDiffDialog dlg(filePath, diffContent, m_currentRepoPath, this);
+    dlg.exec();
+    refreshStatusBar(QStringLiteral("AI 语义 Diff 完成：%1").arg(filePath));
 }
 
 void MainWindow::showTagsDialog()
