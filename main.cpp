@@ -38,6 +38,7 @@ int main(int argc, char *argv[])
     // 加载样式表
     // 尝试多个路径，适配不同运行环境
     QStringList stylePaths = {
+        ":/style.qss",                                  // Qt 资源文件（编译进二进制）
         "style.qss",                                    // 与 exe 同目录
         "../style.qss",                                 // 从 build 目录向上一级
         QApplication::applicationDirPath() + "/style.qss"
