@@ -20,6 +20,7 @@ SOURCES += \
     ai_settings_dialog.cpp \
     branch_dialog.cpp \
     clone_dialog.cpp \
+    commit_graph_delegate.cpp \
     deco_bg.cpp \
     gitservice.cpp \
     help_dialog.cpp \
@@ -37,6 +38,7 @@ HEADERS += \
     ai_settings_dialog.h \
     branch_dialog.h \
     clone_dialog.h \
+    commit_graph_delegate.h \
     deco_bg.h \
     gitservice.h \
     help_dialog.h \

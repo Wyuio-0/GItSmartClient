@@ -281,6 +281,25 @@ QHeaderView::section {
 
 QTreeWidget::branch { background: transparent; }
 
+/* ===== 提交图谱（VSCode 风格，自绘委托） ===== */
+#treeHistory {
+    background-color: #ffffff;
+    border: 1px solid #eef1f5;
+    border-radius: 8px;
+    padding: 2px;
+    outline: none;
+}
+/* 委托自绘行背景，这里清空默认的选中/悬停底色避免重复着色。 */
+#treeHistory::item {
+    padding: 0;
+    border-radius: 0;
+}
+#treeHistory::item:selected,
+#treeHistory::item:hover {
+    background: transparent;
+    color: #1f2a37;
+}
+
 /* ===== 差异视图 ===== */
 #textDiffView {
     background-color: #ffffff;

@@ -4,6 +4,7 @@
 #include "ai_settings_dialog.h"
 #include "branch_dialog.h"
 #include "clone_dialog.h"
+#include "commit_graph_delegate.h"
 #include "deco_bg.h"
 #include "gitservice.h"
 #include "help_dialog.h"
@@ -17,6 +18,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QBrush>
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -81,6 +83,7 @@ MainWindow::MainWindow(QWidget *parent)
     , m_recentRepoList(nullptr)
     , m_graphView(nullptr)
     , m_progressBar(nullptr)
+    , m_commitGraphDelegate(nullptr)
 {
     ui->setupUi(this);
     resize(1360, 860);
@@ -147,17 +150,20 @@ MainWindow::MainWindow(QWidget *parent)
     ui->splitterMain->setStretchFactor(2, 0);
     ui->frameCommitBar->setVisible(false);
 
-    // ── Branch graph view (below history tree) ──
-    if (ui->pageHistoryView != nullptr) {
-        m_graphView = new QPlainTextEdit(this);
-        m_graphView->setReadOnly(true);
-        m_graphView->setFont(QFont(QStringLiteral("Consolas"), 10));
-        m_graphView->setMaximumBlockCount(5000);
-        m_graphView->setPlaceholderText(QStringLiteral("分支图谱将在打开仓库后显示"));
-        auto *historyLayout = qobject_cast<QVBoxLayout *>(ui->pageHistoryView->layout());
-        if (historyLayout != nullptr) {
-            historyLayout->addWidget(m_graphView);
-        }
+    // ── VSCode 风格提交图谱：为历史树装配自绘委托 ──
+    if (ui->treeHistory != nullptr) {
+        m_commitGraphDelegate = new CommitGraphDelegate(this);
+        ui->treeHistory->setItemDelegate(m_commitGraphDelegate);
+        ui->treeHistory->setHeaderHidden(true);
+        ui->treeHistory->setRootIsDecorated(false);
+        ui->treeHistory->setIndentation(0);
+        ui->treeHistory->setUniformRowHeights(true);
+        ui->treeHistory->setAlternatingRowColors(false);
+        ui->treeHistory->setMouseTracking(true);            // 悬停高亮
+        ui->treeHistory->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        ui->treeHistory->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(ui->treeHistory, &QTreeWidget::customContextMenuRequested,
+                this, &MainWindow::onHistoryContextMenu);
     }
 }
 
@@ -1824,7 +1830,7 @@ void MainWindow::loadCommitHistory()
     QVector<GitService::CommitInfo> commits;
     QString errorHint;
     GitService::Result result = GitService::getCommitLog(
-        m_currentRepoPath, &commits, 50, &errorHint);
+        m_currentRepoPath, &commits, 100, &errorHint, /*allBranches=*/true);
 
     if (!result.success) {
         QTreeWidgetItem *item = new QTreeWidgetItem(
@@ -1842,16 +1848,31 @@ void MainWindow::loadCommitHistory()
         return;
     }
 
-    for (const auto &commit : commits) {
-        QString displayText = QStringLiteral("%1  %2\n    %3  %4")
-                                  .arg(commit.shortHash,
-                                       commit.message,
-                                       commit.author,
-                                       commit.date);
-        QTreeWidgetItem *item = new QTreeWidgetItem(
-            ui->treeHistory, QStringList{displayText});
+    // 计算 VSCode 风格泳道布局。
+    int maxColumns = 1;
+    const QVector<RowGraph> graph =
+        CommitGraphDelegate::buildGraph(commits, &maxColumns);
+    if (m_commitGraphDelegate != nullptr) {
+        m_commitGraphDelegate->setMaxColumns(maxColumns);
+    }
+
+    for (int i = 0; i < commits.size(); ++i) {
+        const GitService::CommitInfo &commit = commits[i];
+        QTreeWidgetItem *item = new QTreeWidgetItem(ui->treeHistory);
+        if (i < graph.size()) {
+            item->setData(0, CommitRole::Graph, QVariant::fromValue(graph[i]));
+        }
+        item->setData(0, CommitRole::Hash, commit.hash);
+        item->setData(0, CommitRole::ShortHash, commit.shortHash);
+        item->setData(0, CommitRole::Subject, commit.message);
+        item->setData(0, CommitRole::Author, commit.author);
+        item->setData(0, CommitRole::RelDate, commit.relativeDate);
+        item->setData(0, CommitRole::Refs, commit.refs);
+        // 保留旧角色，供既有双击逻辑与其它代码取 hash。
         item->setData(0, Qt::UserRole, commit.hash);
-        item->setToolTip(0, commit.fullMessage);
+        item->setToolTip(0, QStringLiteral("%1  ·  %2  ·  %3\n\n%4")
+                                .arg(commit.shortHash, commit.author,
+                                     commit.date, commit.fullMessage));
     }
 
     if (ui->treeHistory->columnCount() > 0) {
@@ -1870,6 +1891,39 @@ void MainWindow::onRefreshHistory()
     loadCommitHistory();
 }
 
+void MainWindow::onHistoryContextMenu(const QPoint &pos)
+{
+    if (ui->treeHistory == nullptr || m_currentRepoPath.isEmpty()) {
+        return;
+    }
+    QTreeWidgetItem *item = ui->treeHistory->itemAt(pos);
+    if (item == nullptr) {
+        return;
+    }
+    const QString hash = item->data(0, CommitRole::Hash).toString();
+    const QString shortHash = item->data(0, CommitRole::ShortHash).toString();
+    if (hash.isEmpty()) {
+        return;
+    }
+
+    QMenu menu(this);
+    QAction *actDetail = menu.addAction(QStringLiteral("查看提交详情"));
+    menu.addSeparator();
+    QAction *actCopyHash = menu.addAction(QStringLiteral("复制完整 Hash"));
+    QAction *actCopyShort = menu.addAction(QStringLiteral("复制短 Hash"));
+
+    QAction *chosen = menu.exec(ui->treeHistory->viewport()->mapToGlobal(pos));
+    if (chosen == actDetail) {
+        onCommitDoubleClicked(item);
+    } else if (chosen == actCopyHash) {
+        QApplication::clipboard()->setText(hash);
+        refreshStatusBar(QStringLiteral("已复制 Hash：%1").arg(hash));
+    } else if (chosen == actCopyShort) {
+        QApplication::clipboard()->setText(shortHash);
+        refreshStatusBar(QStringLiteral("已复制短 Hash：%1").arg(shortHash));
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  frontend: Commit detail / Stash / Recent repos / Busy indicator
 // ═══════════════════════════════════════════════════════════════
@@ -1879,13 +1933,11 @@ void MainWindow::onCommitDoubleClicked(QTreeWidgetItem *item)
     if (item == nullptr || m_currentRepoPath.isEmpty()) {
         return;
     }
-    // Extract commit hash from the item text (format: "hash  subject")
-    const QString text = item->text(0);
-    const int spaceIdx = text.indexOf(QLatin1Char(' '));
-    if (spaceIdx <= 0) {
-        return;
+    // 从条目数据角色读取完整 hash（图谱委托填充）。
+    QString hash = item->data(0, CommitRole::Hash).toString();
+    if (hash.isEmpty()) {
+        hash = item->data(0, Qt::UserRole).toString();
     }
-    const QString hash = text.left(spaceIdx).trimmed();
     if (hash.isEmpty()) {
         return;
     }

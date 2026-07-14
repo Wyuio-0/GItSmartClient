@@ -169,15 +169,20 @@ public:
         QString author;        // 作者
         QString email;         // 邮箱
         QString date;          // 日期时间
+        QString relativeDate;  // 相对日期（如 “3 天前”）
         QString message;       // 提交说明（第一行）
         QString fullMessage;   // 完整提交说明
+        QStringList parents;   // 父提交完整 hash 列表（合并提交有多个）
+        QStringList refs;      // 引用装饰（分支/标签/HEAD），来自 %D
     };
     // 获取提交历史列表（git log）。
     // maxCount: 最大返回条数，-1 表示不限制。
+    // allBranches: true 时使用 --all，展示所有分支与标签（用于图谱视图）。
     static Result getCommitLog(const QString &repoPath,
                                 QVector<CommitInfo> *commits,
                                 int maxCount = 50,
-                                QString *errorHint = nullptr);
+                                QString *errorHint = nullptr,
+                                bool allBranches = false);
 
     // 获取指定提交的详情（git show --stat <hash>）。
     static Result getCommitDetail(const QString &repoPath,

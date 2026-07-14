@@ -19,6 +19,7 @@ class QWindow;
 class DecoBg;
 class LightButton;
 class NavButton;
+class CommitGraphDelegate;
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -125,6 +126,7 @@ private:
     QString formatConflictAsHtml(const QString &content) const;
     void loadCommitHistory();
     void onRefreshHistory();
+    void onHistoryContextMenu(const QPoint &pos);
 
     // ── Shared members ──
     Ui::MainWindow *ui;
@@ -165,5 +167,6 @@ private:
     QListWidget *m_recentRepoList;
     QPlainTextEdit *m_graphView;
     QProgressBar *m_progressBar;
+    CommitGraphDelegate *m_commitGraphDelegate;
 };
 #endif // MAINWINDOW_H

@@ -885,7 +885,8 @@ GitService::Result GitService::getFileDiff(const QString &repoPath,
 GitService::Result GitService::getCommitLog(const QString &repoPath,
                                              QVector<CommitInfo> *commits,
                                              int maxCount,
-                                             QString *errorHint)
+                                             QString *errorHint,
+                                             bool allBranches)
 {
     if (repoPath.isEmpty()) {
         Result result;
@@ -903,12 +904,22 @@ GitService::Result GitService::getCommitLog(const QString &repoPath,
     const QString sep = QStringLiteral("\x1f");   // 字段分隔符（Unit Separator）
     const QString commitSep = QStringLiteral("\x1e"); // 提交分隔符（Record Separator）
 
-    QString format = QStringLiteral("%H%1%h%1%an%1%ae%1%ad%1%s%1%b%2").arg(sep, commitSep);
+    // 字段顺序：%H hash %h 短hash %an 作者 %ae 邮箱 %ad 日期 %ar 相对日期
+    //           %P 父提交 %D 引用装饰 %s 标题 %b 正文
+    QString format = QStringLiteral("%H%1%h%1%an%1%ae%1%ad%1%ar%1%P%1%D%1%s%1%b%2")
+                         .arg(sep, commitSep);
 
     QStringList args;
     args << QStringLiteral("log")
          << QStringLiteral("--pretty=format:") + format
          << QStringLiteral("--date=iso");
+
+    if (allBranches) {
+        // 图谱视图：展示所有分支/标签，并按拓扑+日期排序，保证父提交在子提交之后。
+        args << QStringLiteral("--all")
+             << QStringLiteral("--topo-order")
+             << QStringLiteral("--decorate=short");
+    }
 
     if (maxCount > 0) {
         args << QStringLiteral("-n") << QString::number(maxCount);
@@ -934,7 +945,7 @@ GitService::Result GitService::getCommitLog(const QString &repoPath,
     QStringList commitBlocks = output.split(commitSep, Qt::SkipEmptyParts);
     for (const QString &block : commitBlocks) {
         QStringList fields = block.split(sep);
-        if (fields.size() < 6) {
+        if (fields.size() < 9) {
             continue;
         }
         CommitInfo commit;
@@ -943,15 +954,31 @@ GitService::Result GitService::getCommitLog(const QString &repoPath,
         commit.author = fields[2].trimmed();
         commit.email = fields[3].trimmed();
         commit.date = fields[4].trimmed();
-        commit.message = fields[5].trimmed();
-        if (fields.size() >= 7) {
-            commit.fullMessage = commit.message;
-            const QString &body = fields[6];
+        commit.relativeDate = fields[5].trimmed();
+
+        const QString parentField = fields[6].trimmed();
+        if (!parentField.isEmpty()) {
+            commit.parents = parentField.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        }
+
+        const QString refField = fields[7].trimmed();
+        if (!refField.isEmpty()) {
+            const QStringList rawRefs = refField.split(QLatin1Char(','), Qt::SkipEmptyParts);
+            for (const QString &r : rawRefs) {
+                const QString ref = r.trimmed();
+                if (!ref.isEmpty()) {
+                    commit.refs.append(ref);
+                }
+            }
+        }
+
+        commit.message = fields[8].trimmed();
+        commit.fullMessage = commit.message;
+        if (fields.size() >= 10) {
+            const QString &body = fields[9];
             if (!body.trimmed().isEmpty()) {
                 commit.fullMessage += QStringLiteral("\n\n") + body.trimmed();
             }
-        } else {
-            commit.fullMessage = commit.message;
         }
         commits->append(commit);
     }
