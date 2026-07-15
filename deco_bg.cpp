@@ -4,12 +4,22 @@
 #include <QPalette>
 #include <QRadialGradient>
 #include <QResizeEvent>
+#include <QSettings>
+
+QVector<DecoBg *> DecoBg::s_instances;
 
 DecoBg::DecoBg(QWidget *parent)
     : QWidget(parent)
 {
     setAttribute(Qt::WA_TransparentForMouseEvents);
     hide();
+    s_instances.append(this);
+    loadConfig();
+}
+
+DecoBg::~DecoBg()
+{
+    s_instances.removeAll(this);
 }
 
 void DecoBg::attachTo(QWidget *page)
@@ -19,6 +29,56 @@ void DecoBg::attachTo(QWidget *page)
     lower();
     show();
     page->installEventFilter(this);
+}
+
+QString DecoBg::configImagePath()
+{
+    QSettings s(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    return s.value(QStringLiteral("background/imagePath")).toString();
+}
+
+qreal DecoBg::configOpacity()
+{
+    QSettings s(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    return s.value(QStringLiteral("background/opacity"), 0.35).toReal();
+}
+
+DecoBg::FitMode DecoBg::configFit()
+{
+    QSettings s(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    return static_cast<FitMode>(s.value(QStringLiteral("background/fit"),
+                                        int(FitMode::Cover)).toInt());
+}
+
+void DecoBg::saveConfig(const QString &imagePath, qreal opacity, FitMode fit)
+{
+    QSettings s(QStringLiteral("GitSmartClient"), QStringLiteral("GitUI"));
+    s.setValue(QStringLiteral("background/imagePath"), imagePath);
+    s.setValue(QStringLiteral("background/opacity"), opacity);
+    s.setValue(QStringLiteral("background/fit"), int(fit));
+    reloadAll();
+}
+
+void DecoBg::reloadAll()
+{
+    for (DecoBg *bg : s_instances) {
+        bg->loadConfig();
+        bg->update();
+    }
+}
+
+void DecoBg::loadConfig()
+{
+    m_imagePath = configImagePath();
+    m_opacity = configOpacity();
+    m_fit = configFit();
+    if (!m_imagePath.isEmpty()) {
+        if (!m_image.load(m_imagePath)) {
+            m_image = QPixmap();   // 加载失败则回退到默认装饰
+        }
+    } else {
+        m_image = QPixmap();
+    }
 }
 
 bool DecoBg::eventFilter(QObject *obj, QEvent *ev)
@@ -34,16 +94,44 @@ void DecoBg::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.setPen(Qt::NoPen);
 
-    const int w = width();
-    const int h = height();
-
-    // 背景填充跟随系统窗口色（深浅主题自适应）
+    // 底色跟随系统窗口色（深浅主题自适应），无论是否有自定义图都先铺一层。
     const QPalette pal = palette();
     const QColor windowColor = pal.color(QPalette::Window);
     painter.setBrush(windowColor);
     painter.drawRect(rect());
+
+    // 若配置了自定义背景图：按 VSCode 方式铺图（cover/contain/tile + 不透明度），
+    // 半透明卡片仍可透出图片，且不再叠加内置装饰。
+    if (!m_image.isNull()) {
+        painter.setOpacity(qBound<qreal>(0.05, m_opacity, 1.0));
+        const QRect target = rect();
+        if (m_fit == FitMode::Tile) {
+            painter.drawTiledPixmap(target, m_image);
+        } else {
+            const Qt::AspectRatioMode mode = (m_fit == FitMode::Cover)
+                ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio;
+            QSize scaled = m_image.size();
+            scaled.scale(target.size(), mode);
+            const QRect dst(target.center().x() - scaled.width() / 2,
+                            target.center().y() - scaled.height() / 2,
+                            scaled.width(), scaled.height());
+            painter.drawPixmap(dst, m_image);
+        }
+        painter.setOpacity(1.0);
+        return;
+    }
+
+    paintDecoration(painter);
+}
+
+void DecoBg::paintDecoration(QPainter &painter)
+{
+    const int w = width();
+    const int h = height();
+    const QPalette pal = palette();
 
     // ---- 浅色空间毛玻璃底：多彩柔和高斯光晕，供半透明卡片透出 ----
     // 用径向渐变模拟高斯模糊的色块（中心浓、边缘化开为透明）。

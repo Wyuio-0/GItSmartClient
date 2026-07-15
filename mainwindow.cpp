@@ -14,7 +14,7 @@
 #include "lightbutton.h"
 #include "merge_dialog.h"
 #include "navbutton.h"
-#include "preferences_dialog.h"
+#include "background_dialog.h"
 #include "remote_branch_dialog.h"
 #include "remote_dialog.h"
 
@@ -47,6 +47,9 @@
 #include <QPushButton>
 #include <QSet>
 #include <QSettings>
+#include <QSizePolicy>
+#include <QStackedWidget>
+#include <QStatusBar>
 #include <QStringList>
 #include <QTimer>
 #include <QToolButton>
@@ -92,7 +95,9 @@ MainWindow::MainWindow(QWidget *parent)
     , m_commitGraphDelegate(nullptr)
 {
     ui->setupUi(this);
-    resize(1360, 860);
+    // 切换 stackedMain 页面时自动调整窗口尺寸：欢迎页收缩、工作区恢复。
+    connect(ui->stackedMain, &QStackedWidget::currentChanged,
+            this, &MainWindow::adjustWindowForPage);
 
     // 新版界面：使用自绘的顶部标题栏 + 工具条 + 侧边栏，隐藏系统菜单栏与原生工具栏。
     // 相关 QAction 依旧保留并连接，供自绘按钮/弹出菜单触发。
@@ -155,6 +160,9 @@ MainWindow::MainWindow(QWidget *parent)
     ui->splitterMain->setStretchFactor(1, 1);
     ui->splitterMain->setStretchFactor(2, 0);
     ui->frameCommitBar->setVisible(false);
+
+    // 启动即显示欢迎页，currentChanged 不会触发，手动收缩一次窗口。
+    adjustWindowForPage(ui->stackedMain->currentIndex());
 
     // ── VSCode 风格提交图谱：为历史树装配自绘委托 ──
     if (ui->treeHistory != nullptr) {
@@ -702,8 +710,7 @@ void MainWindow::setupConnections()
         }
     });
     connect(ui->actionPreferences, &QAction::triggered, this, [this]() {
-        PreferencesDialog dialog(this);
-        dialog.exec();
+        openBackgroundDialog();
     });
     connect(ui->actionHelpDocs, &QAction::triggered, this, [this]() {
         HelpDialog dialog(this);
@@ -2411,6 +2418,54 @@ QIcon MainWindow::makeToolbarIcon(const QString &name, const QColor &color) cons
         // 子模块：大方块内嵌小方块
         p.drawRoundedRect(QRectF(4.5, 4.5, 11, 11), 2, 2);
         p.drawRoundedRect(QRectF(12, 12, 7.5, 7.5), 1.5, 1.5);
+    } else if (name == QStringLiteral("ai-chat")) {
+        // AI 对话：圆角对话气泡 + 三个点 + 右下小尾巴
+        QPainterPath b;
+        b.addRoundedRect(QRectF(4, 4.5, 16, 12), 3.5, 3.5);
+        p.drawPath(b);
+        p.drawLine(QPointF(8.5, 15.5), QPointF(7, 19.5));
+        p.drawLine(QPointF(7, 19.5), QPointF(12, 16.3));
+        p.setBrush(color);
+        p.drawEllipse(QPointF(8.5, 10.5), 1.05, 1.05);
+        p.drawEllipse(QPointF(12, 10.5), 1.05, 1.05);
+        p.drawEllipse(QPointF(15.5, 10.5), 1.05, 1.05);
+        p.setBrush(Qt::NoBrush);
+    } else if (name == QStringLiteral("ai-conflict")) {
+        // AI 调解：左右两条支线汇入中点 + 上方火花点缀
+        p.drawEllipse(QPointF(5, 17), 2.0, 2.0);
+        p.drawEllipse(QPointF(19, 17), 2.0, 2.0);
+        QPainterPath l;
+        l.moveTo(5, 15);
+        l.cubicTo(5, 12, 9, 12, 12, 12);
+        p.drawPath(l);
+        QPainterPath r;
+        r.moveTo(19, 15);
+        r.cubicTo(19, 12, 15, 12, 12, 12);
+        p.drawPath(r);
+        // 顶部 AI 火花
+        QPainterPath s;
+        s.moveTo(12, 3);
+        s.cubicTo(12.4, 6.2, 12.9, 6.7, 16, 7.1);
+        s.cubicTo(12.9, 7.5, 12.4, 8, 12, 11.2);
+        s.cubicTo(11.6, 8, 11.1, 7.5, 8, 7.1);
+        s.cubicTo(11.1, 6.7, 11.6, 6.2, 12, 3);
+        p.drawPath(s);
+    } else if (name == QStringLiteral("ai-semantic")) {
+        // AI 语义：代码尖括号 </> + 右上小火花
+        QPainterPath lb;
+        lb.moveTo(9, 7.5);
+        lb.lineTo(4.5, 12);
+        lb.lineTo(9, 16.5);
+        p.drawPath(lb);
+        QPainterPath rb;
+        rb.moveTo(15, 7.5);
+        rb.lineTo(19.5, 12);
+        rb.lineTo(15, 16.5);
+        p.drawPath(rb);
+        p.drawLine(QPointF(13, 6.5), QPointF(11, 17.5));
+        p.setBrush(color);
+        p.drawEllipse(QPointF(18.5, 5.5), 1.15, 1.15);
+        p.setBrush(Qt::NoBrush);
     }
 
     p.end();
@@ -2481,6 +2536,10 @@ void MainWindow::setupCustomToolbar()
     btnAiChat->setText(QStringLiteral("AI 对话"));
     btnAiChat->setObjectName(QStringLiteral("btnTbAiChat"));
     btnAiChat->setToolTip(QStringLiteral("用自然语言操作 Git（如：帮我把 main 合并进来）"));
+    btnAiChat->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    btnAiChat->setIcon(makeToolbarIcon(QStringLiteral("ai-chat"), QColor(0x8b, 0x5c, 0xf6)));
+    btnAiChat->setIconSize(QSize(24, 24));
+    btnAiChat->setCursor(Qt::PointingHandCursor);
     auto *toolStripLayout = qobject_cast<QHBoxLayout *>(ui->frameToolStrip->layout());
     if (toolStripLayout != nullptr) {
         // 在 AI 审查按钮之后、spacer 之前插入
@@ -2505,6 +2564,10 @@ void MainWindow::setupCustomToolbar()
     btnAiConflict->setText(QStringLiteral("AI 调解"));
     btnAiConflict->setObjectName(QStringLiteral("btnTbAiConflict"));
     btnAiConflict->setToolTip(QStringLiteral("AI 智能调解合并冲突"));
+    btnAiConflict->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    btnAiConflict->setIcon(makeToolbarIcon(QStringLiteral("ai-conflict"), QColor(0x8b, 0x5c, 0xf6)));
+    btnAiConflict->setIconSize(QSize(24, 24));
+    btnAiConflict->setCursor(Qt::PointingHandCursor);
     if (toolStripLayout != nullptr) {
         int spacerIdx = toolStripLayout->indexOf(
             toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
@@ -2536,6 +2599,10 @@ void MainWindow::setupCustomToolbar()
     btnAiSemantic->setText(QStringLiteral("AI 语义"));
     btnAiSemantic->setObjectName(QStringLiteral("btnTbAiSemantic"));
     btnAiSemantic->setToolTip(QStringLiteral("AI 语义级 Diff：理解代码变更意图而非行级差异"));
+    btnAiSemantic->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    btnAiSemantic->setIcon(makeToolbarIcon(QStringLiteral("ai-semantic"), QColor(0x8b, 0x5c, 0xf6)));
+    btnAiSemantic->setIconSize(QSize(24, 24));
+    btnAiSemantic->setCursor(Qt::PointingHandCursor);
     if (toolStripLayout != nullptr) {
         int spacerIdx = toolStripLayout->indexOf(
             toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
@@ -3020,6 +3087,32 @@ void MainWindow::setupPrototypeData()
     // Prototype data is no longer needed — real Git integration is active.
 }
 
+void MainWindow::adjustWindowForPage(int index)
+{
+    QWidget *welcome = ui->pageWelcome;
+    QWidget *workspace = ui->pageWorkspace;
+    if (welcome == nullptr || workspace == nullptr) {
+        return;
+    }
+
+    const bool onWelcome = (ui->stackedMain->widget(index) == welcome);
+    if (onWelcome) {
+        // 让隐藏的工作区页不再撑起窗口的最小尺寸，欢迎页才能收缩到刚好放下卡片。
+        workspace->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        setMinimumSize(0, 0);
+        // 依据欢迎页布局的自然尺寸（卡片 + 少量留白）收缩窗口。
+        const QSize hint = welcome->sizeHint();
+        const int w = qMax(hint.width(), 560) + 48;
+        const int h = hint.height() + statusBar()->sizeHint().height() + 24;
+        resize(w, h);
+    } else {
+        // 进入工作区：恢复正常尺寸策略与标准窗口大小。
+        workspace->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        setMinimumSize(0, 0);
+        resize(1360, 860);
+    }
+}
+
 void MainWindow::switchToWelcomeState()
 {
     ui->stackedMain->setCurrentWidget(ui->pageWelcome);
@@ -3095,9 +3188,9 @@ void MainWindow::openAiSettingsDialog()
     }
 }
 
-void MainWindow::openPreferencesDialog()
+void MainWindow::openBackgroundDialog()
 {
-    PreferencesDialog dialog(this);
+    BackgroundDialog dialog(this);
     dialog.exec();
 }
 

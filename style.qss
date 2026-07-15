@@ -141,8 +141,10 @@ QMainWindow {
 #frameToolStrip QToolButton::menu-indicator { image: none; width: 0; }
 
 #tbLine1, #tbLine2 {
-    color: #e3e8ef;
+    background-color: #dfe4ec;
+    border: none;
     max-width: 1px;
+    margin: 8px 4px;
 }
 
 /* ===== 主面板（磨砂玻璃卡片，去边框浮起）===== */

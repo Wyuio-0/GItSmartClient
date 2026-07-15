@@ -28,7 +28,7 @@
         <item>
          <spacer name="verticalSpacerWelcomeTop">
           <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
-          <property name="sizeHint" stdset="0"><size><width>20</width><height>120</height></size></property>
+          <property name="sizeHint" stdset="0"><size><width>20</width><height>16</height></size></property>
          </spacer>
         </item>
         <item>
@@ -90,7 +90,7 @@
         <item>
          <spacer name="verticalSpacerWelcomeBottom">
           <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
-          <property name="sizeHint" stdset="0"><size><width>20</width><height>120</height></size></property>
+          <property name="sizeHint" stdset="0"><size><width>20</width><height>16</height></size></property>
          </spacer>
         </item>
        </layout>
@@ -363,7 +363,7 @@
   <action name="actionCloneRepository"><property name="text"><string>克隆仓库</string></property></action>
   <action name="actionExitApp"><property name="text"><string>退出</string></property></action>
   <action name="actionAiSettings"><property name="text"><string>AI 设置</string></property></action>
-  <action name="actionPreferences"><property name="text"><string>偏好设置</string></property></action>
+  <action name="actionPreferences"><property name="text"><string>背景设置</string></property></action>
   <action name="actionHelpDocs"><property name="text"><string>使用文档</string></property></action>
   <action name="actionAbout"><property name="text"><string>关于</string></property></action>
   <action name="actionSwitchBranch"><property name="text"><string>Branch</string></property></action>

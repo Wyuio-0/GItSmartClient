@@ -33,7 +33,7 @@ SOURCES += \
     mainwindow.cpp \
     merge_dialog.cpp \
     navbutton.cpp \
-    preferences_dialog.cpp \
+    background_dialog.cpp \
     remote_dialog.cpp \
     remote_branch_dialog.cpp \
     semantic_diff.cpp \
@@ -56,7 +56,7 @@ HEADERS += \
     mainwindow.h \
     merge_dialog.h \
     navbutton.h \
-    preferences_dialog.h \
+    background_dialog.h \
     remote_dialog.h \
     remote_branch_dialog.h \
     semantic_diff.h \
@@ -69,7 +69,6 @@ FORMS += \
     help_dialog.ui \
     mainwindow.ui \
     merge_dialog.ui \
-    preferences_dialog.ui \
     remote_dialog.ui \
     remote_branch_dialog.ui
 
