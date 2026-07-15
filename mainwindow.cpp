@@ -1617,6 +1617,14 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
                                  QStringLiteral("文件状态"),
                                  QStringLiteral("%1\n状态：%2").arg(path, item->text(StatusColumn)));
     } else if (chosen == actionSemanticDiff) {
+        const bool isClean = xStatus.isSpace() && yStatus.isSpace();
+        if (isClean) {
+            QMessageBox::information(this, QStringLiteral("无变更"),
+                                     QStringLiteral("该文件没有变更。\n\n"
+                                                    "语义 Diff 分析的是代码变更的意图和影响，"
+                                                    "对无变更的文件没有意义。"));
+            return;
+        }
         QString diffContent;
         GitService::Result diffResult = GitService::getFileDiff(m_currentRepoPath, path, false);
         if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
@@ -1626,6 +1634,14 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
             if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
                 diffContent = diffResult.standardOutput;
             }
+        }
+        if (diffContent.trimmed().isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("无 Diff"),
+                                     QStringLiteral("无法获取该文件的 diff。\n\n"
+                                                    "语义 Diff 分析的是 git diff 内容，\n"
+                                                    "对于无 diff 的文件（如未跟踪新文件）没有意义。\n"
+                                                    "请对已修改的文件使用此功能。"));
+            return;
         }
         SemanticDiffDialog dlg(path, diffContent, m_currentRepoPath, this);
         dlg.exec();
@@ -2849,6 +2865,22 @@ void MainWindow::onSemanticDiff()
         return;
     }
 
+    bool isClean = true;
+    for (const GitService::FileStatus &s : m_cachedStatus) {
+        if (s.path == filePath && (!s.xStatus.isSpace() || !s.yStatus.isSpace())) {
+            isClean = false;
+            break;
+        }
+    }
+
+    if (isClean) {
+        QMessageBox::information(this, QStringLiteral("无变更"),
+                                 QStringLiteral("该文件没有变更。\n\n"
+                                                "语义 Diff 分析的是代码变更的意图和影响，"
+                                                "对无变更的文件没有意义。"));
+        return;
+    }
+
     QString diffContent;
     GitService::Result diffResult = GitService::getFileDiff(m_currentRepoPath, filePath, false);
     if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
@@ -2858,6 +2890,15 @@ void MainWindow::onSemanticDiff()
         if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
             diffContent = diffResult.standardOutput;
         }
+    }
+
+    if (diffContent.trimmed().isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("无 Diff"),
+                                 QStringLiteral("无法获取该文件的 diff。\n\n"
+                                                "语义 Diff 分析的是 git diff 内容，\n"
+                                                "对于无 diff 的文件（如未跟踪新文件）没有意义。\n"
+                                                "请对已修改的文件使用此功能。"));
+        return;
     }
 
     SemanticDiffDialog dlg(filePath, diffContent, m_currentRepoPath, this);

@@ -29,9 +29,12 @@ private:
     void removeThinking();
     void processAIResponse(const QString &rawResponse);
     void executePlan(const AIGitPlan &plan);
+    void appendRecoveryCard(const QString &remote, const QString &branch);
 
     QString m_repoPath;
-    int m_turnCount = 0;
+
+    // 对话历史：每行 "角色: 内容"，保留最近 20 条
+    QStringList m_chatHistory;
 
     // UI elements
     QScrollArea *m_scrollArea;

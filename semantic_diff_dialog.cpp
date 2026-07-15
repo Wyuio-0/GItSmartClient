@@ -99,20 +99,15 @@ void SemanticDiffDialog::performAnalysis()
 
     QString diffToAnalyze = m_diffContent;
     if (diffToAnalyze.trimmed().isEmpty()) {
-        // 没有 diff（如未跟踪新文件），直接用文件内容
-        diffToAnalyze = getFileDiff(m_repoPath, m_filePath);
-        if (diffToAnalyze.trimmed().isEmpty()) {
-            m_statusLabel->setText(QStringLiteral("⚠ 无可用内容供分析"));
-            m_resultView->setHtml(QStringLiteral(
-                "<div style='color:#d97706;padding:40px;text-align:center;'>"
-                "无法获取该文件的 diff 或内容，请确认文件存在且可读。</div>"));
-            m_refreshBtn->setEnabled(true);
-            return;
-        }
-        // 给新文件内容加个标记
-        if (!diffToAnalyze.startsWith(QStringLiteral("diff "))) {
-            diffToAnalyze = QStringLiteral("（新文件 / 无 diff，以下是文件内容）\n") + diffToAnalyze;
-        }
+        m_statusLabel->setText(QStringLiteral("⚠ 无 Diff 内容"));
+        m_resultView->setHtml(QStringLiteral(
+            "<div style='color:#d97706;padding:40px;text-align:center;'>"
+            "该文件没有 diff 内容。<br><br>"
+            "语义 Diff 分析的是 <b>git diff</b> 输出，"
+            "对于无变更或无 diff 的文件不适用。<br>"
+            "请对已修改的文件使用此功能。</div>"));
+        m_refreshBtn->setEnabled(true);
+        return;
     }
 
     // 限制长度

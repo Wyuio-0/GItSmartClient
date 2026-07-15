@@ -18,7 +18,8 @@ struct AIGitPlan {
     bool understood = false;
     bool needsClarification = false;
     QString clarificationQuestion;
-    QString explanation;            // AI 用自己的话复述用户意图
+    QString chatMessage;            // AI 的对话回复（非 git 操作时使用）
+    QString explanation;            // 有 git 操作时，AI 复述用户意图
     QVector<GitStep> steps;
     QString rawJson;                // 原始 JSON（调试用）
 };
@@ -29,9 +30,14 @@ public:
     /// 收集当前仓库的上下文信息，供 AI 理解当前状态。
     static QString gatherGitContext(const QString &repoPath);
 
-    /// 构造发送给 AI 的完整 prompt。
+    /// 构造发送给 AI 的完整 prompt（无历史）。
     static QString buildAIPrompt(const QString &repoPath,
                                  const QString &userIntent);
+
+    /// 构造发送给 AI 的完整 prompt（带对话历史）。
+    static QString buildAIPrompt(const QString &repoPath,
+                                 const QString &userIntent,
+                                 const QStringList &chatHistory);
 
     /// 解析 AI 返回的 JSON，提取执行计划。
     static AIGitPlan parseAIResponse(const QString &jsonResponse);

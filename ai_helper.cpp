@@ -76,18 +76,8 @@ QString getFileDiff(const QString &repoPath, const QString &filePath)
     if (diffResult.success && !diffResult.standardOutput.trimmed().isEmpty())
         return diffResult.standardOutput;
 
-    // 2) diff 为空（新文件 / 未跟踪 / 无修改），直接读文件内容
-    const QString fullPath = repoPath + QStringLiteral("/") + filePath;
-    QFile file(fullPath);
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QString content = QString::fromUtf8(file.readAll());
-        file.close();
-        // 限制长度避免 prompt 过大
-        if (content.size() > 8000)
-            content = content.left(8000) + QStringLiteral("\n... (截断)");
-        return content;
-    }
-
+    // 2) diff 为空 → 无变更，不 fallback 读文件内容
+    //    语义 Diff 分析的是 diff，对无变更文件没有意义
     return {};
 }
 
