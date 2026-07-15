@@ -64,13 +64,15 @@ private:
     void populateHistoryView();
     void switchToWelcomeState();
     void switchToRepositoryState(const QString &repoPath, const QString &branchName);
+    // 欢迎页时把窗口收缩到刚好容纳卡片；进入工作区时恢复标准尺寸。
+    void adjustWindowForPage(int index);
     void showHistoryView();
     void showFilePreview(const QString &fileName);
     void refreshFileList();
     void refreshCommitPanelState();
     void openBranchDialog();
     void openAiSettingsDialog();
-    void openPreferencesDialog();
+    void openBackgroundDialog();
     void openHelpDialog();
     void openRemoteMenu();
     void refreshWorkspaceStatusPrototype();

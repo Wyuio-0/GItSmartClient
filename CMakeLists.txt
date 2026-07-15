@@ -42,9 +42,8 @@ set(PROJECT_SOURCES
         merge_dialog.ui
         navbutton.cpp
         navbutton.h
-        preferences_dialog.cpp
-        preferences_dialog.h
-        preferences_dialog.ui
+        background_dialog.cpp
+        background_dialog.h
         remote_dialog.cpp
         remote_dialog.h
         remote_dialog.ui
