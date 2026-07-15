@@ -1941,6 +1941,9 @@ void MainWindow::onHistoryContextMenu(const QPoint &pos)
     menu.addSeparator();
     QAction *actCopyHash = menu.addAction(QStringLiteral("复制完整 Hash"));
     QAction *actCopyShort = menu.addAction(QStringLiteral("复制短 Hash"));
+    menu.addSeparator();
+    QAction *actResetSoft = menu.addAction(QStringLiteral("回退到此版本（保留工作区改动）"));
+    QAction *actResetHard = menu.addAction(QStringLiteral("回退到此版本（丢弃后续所有改动）"));
 
     QAction *chosen = menu.exec(ui->treeHistory->viewport()->mapToGlobal(pos));
     if (chosen == actDetail) {
@@ -1951,6 +1954,50 @@ void MainWindow::onHistoryContextMenu(const QPoint &pos)
     } else if (chosen == actCopyShort) {
         QApplication::clipboard()->setText(shortHash);
         refreshStatusBar(QStringLiteral("已复制短 Hash：%1").arg(shortHash));
+    } else if (chosen == actResetSoft) {
+        const QMessageBox::StandardButton c = QMessageBox::question(this,
+            QStringLiteral("确认回退"),
+            QStringLiteral("将执行 git reset --soft %1\nHEAD 将移到该版本，工作区改动保留。继续吗？").arg(shortHash),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (c != QMessageBox::Yes) return;
+        // ── 保存回退前的 HEAD，用于后续恢复 ──
+        const GitService::Result headRet = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString preHash = headRet.success ? headRet.standardOutput.trimmed() : QString();
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            {QStringLiteral("reset"), QStringLiteral("--soft"), hash});
+        if (r.success) {
+            m_preUndoHeadHash = preHash;
+            loadCommitHistory();
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已回退到 %1（改动已保留）").arg(shortHash));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("回退失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
+    } else if (chosen == actResetHard) {
+        const QMessageBox::StandardButton c = QMessageBox::warning(this,
+            QStringLiteral("确认回退（危险操作）"),
+            QStringLiteral("将执行 git reset --hard %1\n\n"
+                           "此操作将丢弃 %1 之后的所有提交和所有工作区改动。\n"
+                           "可在撤销菜单中「恢复上次撤销」找回，确定继续吗？").arg(shortHash),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (c != QMessageBox::Yes) return;
+        // ── 保存回退前的 HEAD，用于后续恢复 ──
+        const GitService::Result headRet = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString preHash = headRet.success ? headRet.standardOutput.trimmed() : QString();
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            {QStringLiteral("reset"), QStringLiteral("--hard"), hash});
+        if (r.success) {
+            m_preUndoHeadHash = preHash;
+            loadCommitHistory();
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已回退到 %1（后续提交已丢弃）").arg(shortHash));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("回退失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
     }
 }
 
@@ -2720,8 +2767,40 @@ void MainWindow::showUndoMenu()
     }
     QMenu menu(this);
     QAction *undoLast = menu.addAction(QStringLiteral("撤销上次提交（保留改动，soft reset）"));
+    QAction *redoUndo = nullptr;
+    if (!m_preUndoHeadHash.isEmpty()) {
+        redoUndo = menu.addAction(QStringLiteral("恢复上次撤销（← %1）").arg(m_preUndoHeadHash.left(7)));
+    }
+    menu.addSeparator();
+    QAction *actRollback = menu.addAction(QStringLiteral("回退到指定版本..."));
+    menu.addSeparator();
     QAction *discardAll = menu.addAction(QStringLiteral("丢弃全部工作区改动（危险）"));
     QAction *chosen = menu.exec(ui->btnTbUndo->mapToGlobal(QPoint(0, ui->btnTbUndo->height())));
+
+    if (chosen == actRollback) {
+        showHistoryView();
+        // 在提交历史中高亮当前 HEAD 所在的条目
+        const GitService::Result headResult = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString headHash = headResult.success ? headResult.standardOutput.trimmed() : QString();
+        if (!headHash.isEmpty()) {
+            for (int i = 0; i < ui->treeHistory->topLevelItemCount(); ++i) {
+                QTreeWidgetItem *histItem = ui->treeHistory->topLevelItem(i);
+                if (histItem == nullptr) continue;
+                QString h = histItem->data(0, CommitRole::Hash).toString();
+                if (h.isEmpty()) {
+                    h = histItem->data(0, Qt::UserRole).toString();
+                }
+                if (h == headHash) {
+                    ui->treeHistory->setCurrentItem(histItem);
+                    ui->treeHistory->scrollToItem(histItem);
+                    break;
+                }
+            }
+        }
+        refreshStatusBar(QStringLiteral("请在提交历史中选择一个版本，右键选择回退"));
+        return;
+    }
 
     if (chosen == undoLast) {
         const QMessageBox::StandardButton c = QMessageBox::question(this,
@@ -2731,15 +2810,33 @@ void MainWindow::showUndoMenu()
         if (c != QMessageBox::Yes) {
             return;
         }
+        // ── 保存撤销前的 HEAD，用于后续恢复 ──
+        const GitService::Result headRet = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString preHash = headRet.success ? headRet.standardOutput.trimmed() : QString();
+
         const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
             QStringList{QStringLiteral("reset"), QStringLiteral("--soft"), QStringLiteral("HEAD~1")});
         if (r.success) {
+            m_preUndoHeadHash = preHash;
             onRefreshFileStatus();
             refreshStatusBar(QStringLiteral("已撤销上次提交（改动已保留）"));
         } else {
+            m_preUndoHeadHash.clear();
             QMessageBox::warning(this, QStringLiteral("撤销失败"),
                 r.standardError.isEmpty() ? r.standardOutput : r.standardError);
         }
+    } else if (chosen == redoUndo && redoUndo) {
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            QStringList{QStringLiteral("reset"), QStringLiteral("--soft"), m_preUndoHeadHash});
+        if (r.success) {
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已恢复上次撤销前的状态"));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("恢复失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
+        m_preUndoHeadHash.clear();
     } else if (chosen == discardAll) {
         const QMessageBox::StandardButton c = QMessageBox::question(this,
             QStringLiteral("确认丢弃全部改动"),
