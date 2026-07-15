@@ -2,6 +2,9 @@
 #define HELP_DIALOG_H
 
 #include <QDialog>
+#include <QMap>
+
+class QTreeWidgetItem;
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -17,8 +20,19 @@ public:
     explicit HelpDialog(QWidget *parent = nullptr);
     ~HelpDialog();
 
+private slots:
+    void onTreeItemClicked(QTreeWidgetItem *item, int column);
+
 private:
+    void buildHelpTree();
+    void buildContentMap();
+    QTreeWidgetItem *addSection(QTreeWidgetItem *parent,
+                                 const QString &title,
+                                 const QString &key,
+                                 const QString &icon = QString());
+
     Ui::HelpDialog *ui;
+    QMap<QString, QString> m_contentMap;  // key → HTML content
 };
 
 #endif // HELP_DIALOG_H
