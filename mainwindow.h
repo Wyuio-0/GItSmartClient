@@ -118,6 +118,7 @@ private:
     void openPullRequestPage();
     void showUndoMenu();
     void runAiReview();
+    void onSemanticDiff();
     void showTagsDialog();
     void showSubmoduleInfo();
 
@@ -164,6 +165,9 @@ private:
     // ── Teammate's members ──
     QTimer *m_debounceTimer;
     QVector<GitService::FileStatus> m_cachedStatus;
+
+    // ── Undo / redo 状态 ──
+    QString m_preUndoHeadHash;
 
     // ── Recent repos & graph ──
     QListWidget *m_recentRepoList;

@@ -5,6 +5,9 @@
 #include "branch_dialog.h"
 #include "clone_dialog.h"
 #include "commit_graph_delegate.h"
+#include "conflict_resolve_dialog.h"
+#include "conversational_git_dialog.h"
+#include "semantic_diff_dialog.h"
 #include "deco_bg.h"
 #include "gitservice.h"
 #include "help_dialog.h"
@@ -433,17 +436,20 @@ void MainWindow::setupConnections()
 
             if (errorMsg.contains(QStringLiteral("CONFLICT"), Qt::CaseInsensitive)
                 || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
-                QMessageBox::warning(this,
-                                     QStringLiteral("合并产生冲突"),
-                                     QStringLiteral("合并「%1」时产生了冲突。\n\n"
-                                                    "冲突文件已在左侧文件列表中以「⚠ 冲突」标出：\n"
-                                                    "· 单击文件可在右侧预览区查看冲突内容（绿色=我们的，蓝色=他们的）\n"
-                                                    "· 右键冲突文件可选择『使用我们的/他们的版本』『手动编辑』或『标记为已解决』\n"
-                                                    "· 全部解决并暂存后，填写提交信息点击提交即可完成合并\n\n"
-                                                    "冲突详情：\n%2")
-                                         .arg(branch, errorMsg));
                 refreshStatusBar(QStringLiteral("合并冲突：%1").arg(branch));
                 onRefreshFileStatus();
+                const QMessageBox::StandardButton reply = QMessageBox::question(
+                    this,
+                    QStringLiteral("合并产生冲突"),
+                    QStringLiteral("合并「%1」时产生了冲突。\n\n是否使用 AI 智能调解冲突？\n\n"
+                                   "（选择否将手动解决冲突）").arg(branch),
+                    QMessageBox::Yes | QMessageBox::No,
+                    QMessageBox::Yes);
+                if (reply == QMessageBox::Yes) {
+                    ConflictResolveDialog dlg(m_currentRepoPath, branch, this);
+                    dlg.exec();
+                    onRefreshFileStatus();
+                }
                 return;
             }
 
@@ -574,17 +580,22 @@ void MainWindow::setupConnections()
 
             if (errorMsg.contains(QStringLiteral("CONFLICT"), Qt::CaseInsensitive)
                 || errorMsg.contains(QStringLiteral("conflict"), Qt::CaseInsensitive)) {
-                QMessageBox::warning(this,
-                                     QStringLiteral("拉取产生冲突"),
-                                     QStringLiteral("从「%1/%2」拉取时产生了冲突。\n\n"
-                                                    "冲突文件已在左侧文件列表中以「⚠ 冲突」标出：\n"
-                                                    "· 单击文件可在右侧预览区查看冲突内容（绿色=我们的，蓝色=他们的）\n"
-                                                    "· 右键冲突文件可选择『使用我们的/他们的版本』『手动编辑』或『标记为已解决』\n"
-                                                    "· 全部解决并暂存后，填写提交信息点击提交即可完成合并\n\n"
-                                                    "冲突详情：\n%3")
-                                         .arg(remoteName, remoteBranch, errorMsg));
                 refreshStatusBar(QStringLiteral("Pull 冲突：%1/%2").arg(remoteName, remoteBranch));
                 onRefreshFileStatus();
+                const QMessageBox::StandardButton reply = QMessageBox::question(
+                    this,
+                    QStringLiteral("拉取产生冲突"),
+                    QStringLiteral("从「%1/%2」拉取时产生了冲突。\n\n是否使用 AI 智能调解冲突？\n\n"
+                                   "（选择否将手动解决冲突）").arg(remoteName, remoteBranch),
+                    QMessageBox::Yes | QMessageBox::No,
+                    QMessageBox::Yes);
+                if (reply == QMessageBox::Yes) {
+                    ConflictResolveDialog dlg(m_currentRepoPath,
+                                              QStringLiteral("%1/%2").arg(remoteName, remoteBranch),
+                                              this);
+                    dlg.exec();
+                    onRefreshFileStatus();
+                }
                 return;
             }
 
@@ -1460,6 +1471,7 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
 
     menu.addSeparator();
     QAction *actionInfo = menu.addAction(QStringLiteral("查看文件状态"));
+    QAction *actionSemanticDiff = menu.addAction(QStringLiteral("🔮 AI 语义分析"));
 
     if (menu.actions().isEmpty()) {
         return;
@@ -1597,6 +1609,20 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
         QMessageBox::information(this,
                                  QStringLiteral("文件状态"),
                                  QStringLiteral("%1\n状态：%2").arg(path, item->text(StatusColumn)));
+    } else if (chosen == actionSemanticDiff) {
+        QString diffContent;
+        GitService::Result diffResult = GitService::getFileDiff(m_currentRepoPath, path, false);
+        if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+            diffContent = diffResult.standardOutput;
+        } else {
+            diffResult = GitService::getFileDiff(m_currentRepoPath, path, true);
+            if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+                diffContent = diffResult.standardOutput;
+            }
+        }
+        SemanticDiffDialog dlg(path, diffContent, m_currentRepoPath, this);
+        dlg.exec();
+        refreshStatusBar(QStringLiteral("AI 语义 Diff 完成：%1").arg(path));
     }
 }
 
@@ -1908,6 +1934,9 @@ void MainWindow::onHistoryContextMenu(const QPoint &pos)
     menu.addSeparator();
     QAction *actCopyHash = menu.addAction(QStringLiteral("复制完整 Hash"));
     QAction *actCopyShort = menu.addAction(QStringLiteral("复制短 Hash"));
+    menu.addSeparator();
+    QAction *actResetSoft = menu.addAction(QStringLiteral("回退到此版本（保留工作区改动）"));
+    QAction *actResetHard = menu.addAction(QStringLiteral("回退到此版本（丢弃后续所有改动）"));
 
     QAction *chosen = menu.exec(ui->treeHistory->viewport()->mapToGlobal(pos));
     if (chosen == actDetail) {
@@ -1918,6 +1947,50 @@ void MainWindow::onHistoryContextMenu(const QPoint &pos)
     } else if (chosen == actCopyShort) {
         QApplication::clipboard()->setText(shortHash);
         refreshStatusBar(QStringLiteral("已复制短 Hash：%1").arg(shortHash));
+    } else if (chosen == actResetSoft) {
+        const QMessageBox::StandardButton c = QMessageBox::question(this,
+            QStringLiteral("确认回退"),
+            QStringLiteral("将执行 git reset --soft %1\nHEAD 将移到该版本，工作区改动保留。继续吗？").arg(shortHash),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (c != QMessageBox::Yes) return;
+        // ── 保存回退前的 HEAD，用于后续恢复 ──
+        const GitService::Result headRet = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString preHash = headRet.success ? headRet.standardOutput.trimmed() : QString();
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            {QStringLiteral("reset"), QStringLiteral("--soft"), hash});
+        if (r.success) {
+            m_preUndoHeadHash = preHash;
+            loadCommitHistory();
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已回退到 %1（改动已保留）").arg(shortHash));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("回退失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
+    } else if (chosen == actResetHard) {
+        const QMessageBox::StandardButton c = QMessageBox::warning(this,
+            QStringLiteral("确认回退（危险操作）"),
+            QStringLiteral("将执行 git reset --hard %1\n\n"
+                           "此操作将丢弃 %1 之后的所有提交和所有工作区改动。\n"
+                           "可在撤销菜单中「恢复上次撤销」找回，确定继续吗？").arg(shortHash),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (c != QMessageBox::Yes) return;
+        // ── 保存回退前的 HEAD，用于后续恢复 ──
+        const GitService::Result headRet = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString preHash = headRet.success ? headRet.standardOutput.trimmed() : QString();
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            {QStringLiteral("reset"), QStringLiteral("--hard"), hash});
+        if (r.success) {
+            m_preUndoHeadHash = preHash;
+            loadCommitHistory();
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已回退到 %1（后续提交已丢弃）").arg(shortHash));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("回退失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
     }
 }
 
@@ -2402,6 +2475,76 @@ void MainWindow::setupCustomToolbar()
 
     // ── AI 审查 ──
     connect(ui->btnTbAiReview, &QToolButton::clicked, this, [this]() { runAiReview(); });
+
+    // ── AI 对话 ──
+    QToolButton *btnAiChat = new QToolButton(ui->frameToolStrip);
+    btnAiChat->setText(QStringLiteral("AI 对话"));
+    btnAiChat->setObjectName(QStringLiteral("btnTbAiChat"));
+    btnAiChat->setToolTip(QStringLiteral("用自然语言操作 Git（如：帮我把 main 合并进来）"));
+    auto *toolStripLayout = qobject_cast<QHBoxLayout *>(ui->frameToolStrip->layout());
+    if (toolStripLayout != nullptr) {
+        // 在 AI 审查按钮之后、spacer 之前插入
+        int spacerIdx = toolStripLayout->indexOf(
+            toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
+        if (spacerIdx < 0) spacerIdx = toolStripLayout->count() - 1;
+        toolStripLayout->insertWidget(spacerIdx, btnAiChat);
+    }
+    connect(btnAiChat, &QToolButton::clicked, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            return;
+        }
+        ConversationalGitDialog dlg(m_currentRepoPath, this);
+        dlg.exec();
+        onRefreshFileStatus();
+    });
+
+    // ── AI 调解冲突 ──
+    QToolButton *btnAiConflict = new QToolButton(ui->frameToolStrip);
+    btnAiConflict->setText(QStringLiteral("AI 调解"));
+    btnAiConflict->setObjectName(QStringLiteral("btnTbAiConflict"));
+    btnAiConflict->setToolTip(QStringLiteral("AI 智能调解合并冲突"));
+    if (toolStripLayout != nullptr) {
+        int spacerIdx = toolStripLayout->indexOf(
+            toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
+        if (spacerIdx < 0) spacerIdx = toolStripLayout->count() - 1;
+        toolStripLayout->insertWidget(spacerIdx, btnAiConflict);
+    }
+    connect(btnAiConflict, &QToolButton::clicked, this, [this]() {
+        if (m_currentRepoPath.isEmpty()) {
+            QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                     QStringLiteral("请先打开一个 Git 仓库。"));
+            return;
+        }
+        if (!GitService::isMergeInProgress(m_currentRepoPath)) {
+            QMessageBox::information(this,
+                                     QStringLiteral("没有冲突"),
+                                     QStringLiteral("当前没有未完成的合并或冲突。\n"
+                                                    "请先执行 Merge 或 Pull 产生冲突后再使用此功能。"));
+            return;
+        }
+        ConflictResolveDialog dlg(m_currentRepoPath, QStringLiteral("合并分支"), this);
+        if (dlg.exec() == QDialog::Accepted) {
+            refreshStatusBar(QStringLiteral("AI 冲突调解完成"));
+            onRefreshFileStatus();
+        }
+    });
+
+    // ── AI 语义 Diff ──
+    QToolButton *btnAiSemantic = new QToolButton(ui->frameToolStrip);
+    btnAiSemantic->setText(QStringLiteral("AI 语义"));
+    btnAiSemantic->setObjectName(QStringLiteral("btnTbAiSemantic"));
+    btnAiSemantic->setToolTip(QStringLiteral("AI 语义级 Diff：理解代码变更意图而非行级差异"));
+    if (toolStripLayout != nullptr) {
+        int spacerIdx = toolStripLayout->indexOf(
+            toolStripLayout->itemAt(toolStripLayout->count() - 1)->widget());
+        if (spacerIdx < 0) spacerIdx = toolStripLayout->count() - 1;
+        toolStripLayout->insertWidget(spacerIdx, btnAiSemantic);
+    }
+    connect(btnAiSemantic, &QToolButton::clicked, this, [this]() {
+        onSemanticDiff();
+    });
 }
 
 
@@ -2557,8 +2700,40 @@ void MainWindow::showUndoMenu()
     }
     QMenu menu(this);
     QAction *undoLast = menu.addAction(QStringLiteral("撤销上次提交（保留改动，soft reset）"));
+    QAction *redoUndo = nullptr;
+    if (!m_preUndoHeadHash.isEmpty()) {
+        redoUndo = menu.addAction(QStringLiteral("恢复上次撤销（← %1）").arg(m_preUndoHeadHash.left(7)));
+    }
+    menu.addSeparator();
+    QAction *actRollback = menu.addAction(QStringLiteral("回退到指定版本..."));
+    menu.addSeparator();
     QAction *discardAll = menu.addAction(QStringLiteral("丢弃全部工作区改动（危险）"));
     QAction *chosen = menu.exec(ui->btnTbUndo->mapToGlobal(QPoint(0, ui->btnTbUndo->height())));
+
+    if (chosen == actRollback) {
+        showHistoryView();
+        // 在提交历史中高亮当前 HEAD 所在的条目
+        const GitService::Result headResult = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString headHash = headResult.success ? headResult.standardOutput.trimmed() : QString();
+        if (!headHash.isEmpty()) {
+            for (int i = 0; i < ui->treeHistory->topLevelItemCount(); ++i) {
+                QTreeWidgetItem *histItem = ui->treeHistory->topLevelItem(i);
+                if (histItem == nullptr) continue;
+                QString h = histItem->data(0, CommitRole::Hash).toString();
+                if (h.isEmpty()) {
+                    h = histItem->data(0, Qt::UserRole).toString();
+                }
+                if (h == headHash) {
+                    ui->treeHistory->setCurrentItem(histItem);
+                    ui->treeHistory->scrollToItem(histItem);
+                    break;
+                }
+            }
+        }
+        refreshStatusBar(QStringLiteral("请在提交历史中选择一个版本，右键选择回退"));
+        return;
+    }
 
     if (chosen == undoLast) {
         const QMessageBox::StandardButton c = QMessageBox::question(this,
@@ -2568,15 +2743,33 @@ void MainWindow::showUndoMenu()
         if (c != QMessageBox::Yes) {
             return;
         }
+        // ── 保存撤销前的 HEAD，用于后续恢复 ──
+        const GitService::Result headRet = GitService::runGitCommand(
+            m_currentRepoPath, {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const QString preHash = headRet.success ? headRet.standardOutput.trimmed() : QString();
+
         const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
             QStringList{QStringLiteral("reset"), QStringLiteral("--soft"), QStringLiteral("HEAD~1")});
         if (r.success) {
+            m_preUndoHeadHash = preHash;
             onRefreshFileStatus();
             refreshStatusBar(QStringLiteral("已撤销上次提交（改动已保留）"));
         } else {
+            m_preUndoHeadHash.clear();
             QMessageBox::warning(this, QStringLiteral("撤销失败"),
                 r.standardError.isEmpty() ? r.standardOutput : r.standardError);
         }
+    } else if (chosen == redoUndo && redoUndo) {
+        const GitService::Result r = GitService::runGitCommand(m_currentRepoPath,
+            QStringList{QStringLiteral("reset"), QStringLiteral("--soft"), m_preUndoHeadHash});
+        if (r.success) {
+            onRefreshFileStatus();
+            refreshStatusBar(QStringLiteral("已恢复上次撤销前的状态"));
+        } else {
+            QMessageBox::warning(this, QStringLiteral("恢复失败"),
+                r.standardError.isEmpty() ? r.standardOutput : r.standardError);
+        }
+        m_preUndoHeadHash.clear();
     } else if (chosen == discardAll) {
         const QMessageBox::StandardButton c = QMessageBox::question(this,
             QStringLiteral("确认丢弃全部改动"),
@@ -2658,6 +2851,48 @@ void MainWindow::runAiReview()
         QMessageBox::information(this, QStringLiteral("AI 代码审查结果"), result);
         refreshStatusBar(QStringLiteral("AI 代码审查完成"));
     }
+}
+
+void MainWindow::onSemanticDiff()
+{
+    if (m_currentRepoPath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未打开仓库"),
+                                 QStringLiteral("请先打开一个 Git 仓库。"));
+        return;
+    }
+
+    // 获取当前选中的文件
+    QString filePath;
+    if (ui->treeFiles != nullptr) {
+        QTreeWidgetItem *item = ui->treeFiles->currentItem();
+        if (item != nullptr) {
+            const QString kind = item->data(0, KindRole).toString();
+            if (kind == QStringLiteral("file")) {
+                filePath = item->data(0, FullPathRole).toString();
+            }
+        }
+    }
+
+    if (filePath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("未选中文件"),
+                                 QStringLiteral("请先在左侧文件列表中点击选中一个文件。"));
+        return;
+    }
+
+    QString diffContent;
+    GitService::Result diffResult = GitService::getFileDiff(m_currentRepoPath, filePath, false);
+    if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+        diffContent = diffResult.standardOutput;
+    } else {
+        diffResult = GitService::getFileDiff(m_currentRepoPath, filePath, true);
+        if (diffResult.success && !diffResult.standardOutput.isEmpty()) {
+            diffContent = diffResult.standardOutput;
+        }
+    }
+
+    SemanticDiffDialog dlg(filePath, diffContent, m_currentRepoPath, this);
+    dlg.exec();
+    refreshStatusBar(QStringLiteral("AI 语义 Diff 完成：%1").arg(filePath));
 }
 
 void MainWindow::showTagsDialog()
