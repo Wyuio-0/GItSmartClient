@@ -168,9 +168,6 @@ private:
     QTimer *m_debounceTimer;
     QVector<GitService::FileStatus> m_cachedStatus;
 
-    // ── Undo / redo 状态 ──
-    QString m_preUndoHeadHash;
-
     // ── Recent repos & graph ──
     QListWidget *m_recentRepoList;
     QPlainTextEdit *m_graphView;
