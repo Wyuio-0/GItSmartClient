@@ -717,9 +717,20 @@ void MainWindow::setupConnections()
         dialog.exec();
     });
     connect(ui->actionAbout, &QAction::triggered, this, [this]() {
-        QMessageBox::about(this,
-                           QStringLiteral("关于 Git 智能客户端"),
-                           QStringLiteral("Git 智能客户端：基于 git 命令行的简易仓库浏览工具。"));
+        const QString text = QStringLiteral(
+            "<h3>SmartGit 智能客户端 v1.0.0</h3>"
+            "<p>首届瑞通杯AI黑客松 参赛作品 — <b>五只能</b></p>"
+            "<hr>"
+            "<p><b>技术栈</b></p>"
+            "<p>"
+            "C++17 · Qt %1 (Widgets / Network) · Git CLI · LLM API<br>"
+            "QMake / CMake · Qt Test · Inno Setup"
+            "</p>"
+            "<hr>"
+            "<p>武汉大学 2025-2026  DevOps 课程项目</p>"
+            "<p><small>Copyright &copy; 2026 五只能</small></p>"
+        ).arg(QStringLiteral(QT_VERSION_STR));
+        QMessageBox::about(this, QStringLiteral("关于 SmartGit"), text);
     });
     // ── AI 生成提交信息 ──
     connect(ui->buttonGenerateMessage, &QPushButton::clicked, this, [this]() {
