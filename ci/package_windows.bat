@@ -9,7 +9,7 @@ REM    QT_DIR      默认 D:\Qt\6.11.1\mingw_64
 REM    MINGW_DIR   默认 D:\Qt\Tools\mingw1310_64
 REM    CMAKE_DIR   默认 D:\Qt\Tools\CMake_64\bin
 REM    NINJA_DIR   默认 D:\Qt\Tools\Ninja
-REM    ISCC        默认 D:\Program Files (x86)\Inno Setup 6\ISCC.exe
+REM    ISCC        默认 C:\Users\Wyuio\AppData\Local\Programs\Inno Setup 6\ISCC.exe
 REM ============================================================
 setlocal enabledelayedexpansion
 
@@ -20,7 +20,7 @@ if not defined QT_DIR    set "QT_DIR=D:\Qt\6.11.1\mingw_64"
 if not defined MINGW_DIR set "MINGW_DIR=D:\Qt\Tools\mingw1310_64"
 if not defined CMAKE_DIR set "CMAKE_DIR=D:\Qt\Tools\CMake_64\bin"
 if not defined NINJA_DIR set "NINJA_DIR=D:\Qt\Tools\Ninja"
-if not defined ISCC      set "ISCC=D:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+if not defined ISCC      set "ISCC=C:\Users\Wyuio\AppData\Local\Programs\Inno Setup 6\ISCC.exe"
 
 set "PATH=%QT_DIR%\bin;%MINGW_DIR%\bin;%CMAKE_DIR%;%NINJA_DIR%;%PATH%"
 
