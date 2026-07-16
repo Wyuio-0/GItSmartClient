@@ -10,7 +10,7 @@ echo.
 set QT_DIR=D:\qt\6.11.1\mingw_64
 set CMAKE=D:\Qt\Tools\CMake_64\bin\cmake.exe
 set MAKE=D:\softwares\tool\mingw\mingw64\bin\mingw32-make.exe
-set PRJ_DIR=D:\study notes\shujia\完整版\合并回来5.4
+set PRJ_DIR=D:\study notes\shujia\完整版\发布版1
 set TEST_DIR=%PRJ_DIR%\test
 :: ──────────────────────────────────────────────────────
 
@@ -19,23 +19,25 @@ set TEST_DIR=%PRJ_DIR%\test
 cls
 echo 请选择要运行的测试：
 echo.
-echo  1) 全部新测试      ^(提交图谱 + 命令结果格式化^)
+echo  1) 全部新测试      ^(提交图谱 + 命令结果 + 冲突解决^)
 echo  2) test_semantic_diff        ^(语义分析^)
 echo  3) test_conflict_resolver    ^(冲突解析^)
 echo  4) test_conversational_git   ^(Git 对话^)
 echo  5) test_commit_graph         ^(提交图谱^)
 echo  6) test_gitservice_result    ^(命令结果格式化^)
+echo  7) test_apply_resolutions    ^(冲突块替换逻辑^)
 echo.
 echo  Q) 退出
 echo.
 set /p sel="请输入编号: "
 
-if "%sel%"=="1" set TARGETS=test_commit_graph test_gitservice_result
+if "%sel%"=="1" set TARGETS=test_commit_graph test_gitservice_result test_apply_resolutions
 if "%sel%"=="2" set TARGETS=test_semantic_diff
 if "%sel%"=="3" set TARGETS=test_conflict_resolver
 if "%sel%"=="4" set TARGETS=test_conversational_git
 if "%sel%"=="5" set TARGETS=test_commit_graph
 if "%sel%"=="6" set TARGETS=test_gitservice_result
+if "%sel%"=="7" set TARGETS=test_apply_resolutions
 if /i "%sel%"=="Q" exit /b 0
 if "%TARGETS%"=="" goto menu
 
@@ -52,6 +54,7 @@ copy /Y "%TEST_DIR%\test_conflict_resolver.cpp" "%TMP_DIR%\" >nul
 copy /Y "%TEST_DIR%\test_conversational_git.cpp" "%TMP_DIR%\" >nul
 copy /Y "%TEST_DIR%\test_commit_graph_delegate.cpp" "%TMP_DIR%\" >nul
 copy /Y "%TEST_DIR%\test_gitservice_result.cpp" "%TMP_DIR%\" >nul
+copy /Y "%TEST_DIR%\test_apply_resolutions.cpp" "%TMP_DIR%\" >nul
 copy /Y "%TEST_DIR%\git_service_stub.cpp" "%TMP_DIR%\" >nul
 
 :: 源文件
@@ -96,6 +99,10 @@ echo target_link_libraries(test_commit_graph PRIVATE Qt${QT_VERSION_MAJOR}::Test
 echo add_executable(test_gitservice_result test_gitservice_result.cpp gitservice.cpp) >> "%F%"
 echo target_include_directories(test_gitservice_result PRIVATE "%TMP_DIR:\=/%") >> "%F%"
 echo target_link_libraries(test_gitservice_result PRIVATE Qt${QT_VERSION_MAJOR}::Test Qt${QT_VERSION_MAJOR}::Core) >> "%F%"
+
+echo add_executable(test_apply_resolutions test_apply_resolutions.cpp conflict_resolver.cpp git_service_stub.cpp) >> "%F%"
+echo target_include_directories(test_apply_resolutions PRIVATE "%TMP_DIR:\=/%") >> "%F%"
+echo target_link_libraries(test_apply_resolutions PRIVATE Qt${QT_VERSION_MAJOR}::Test) >> "%F%"
 echo        OK
 
 echo [3/4] 配置与编译...

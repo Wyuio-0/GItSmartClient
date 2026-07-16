@@ -26,6 +26,14 @@ add_executable(test_conflict_resolver
 target_include_directories(test_conflict_resolver PRIVATE ..)
 target_link_libraries(test_conflict_resolver PRIVATE Qt${QT_VERSION_MAJOR}::Test)
 
+add_executable(test_apply_resolutions
+    test_apply_resolutions.cpp
+    ../conflict_resolver.cpp
+    git_service_stub.cpp
+)
+target_include_directories(test_apply_resolutions PRIVATE ..)
+target_link_libraries(test_apply_resolutions PRIVATE Qt${QT_VERSION_MAJOR}::Test)
+
 add_executable(test_conversational_git
     test_conversational_git.cpp
     ../conversational_git.cpp
@@ -64,6 +72,7 @@ target_link_libraries(test_gitservice_result PRIVATE Qt${QT_VERSION_MAJOR}::Test
 enable_testing()
 add_test(NAME SemanticDiff COMMAND test_semantic_diff)
 add_test(NAME ConflictResolver COMMAND test_conflict_resolver)
+add_test(NAME ApplyResolutions COMMAND test_apply_resolutions)
 add_test(NAME ConversationalGit COMMAND test_conversational_git)
 add_test(NAME CommitGraph COMMAND test_commit_graph)
 add_test(NAME GitServiceResult COMMAND test_gitservice_result)
