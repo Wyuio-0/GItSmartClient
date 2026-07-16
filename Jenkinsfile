@@ -67,7 +67,8 @@ pipeline {
                 }
                 stage('发布到 GitLab Releases') {
                     steps {
-                        withCredentials([string(credentialsId: 'gitlab-token', variable: 'GITLAB_TOKEN')]) {
+                        withCredentials([usernamePassword(credentialsId: 'gitlab-token',
+                                         usernameVariable: 'GITLAB_USER', passwordVariable: 'GITLAB_TOKEN')]) {
                             bat 'ci\\publish_gitlab_release.bat %APP_VERSION% installer_output\\GitUIClient-Setup-%APP_VERSION%.exe'
                         }
                     }
