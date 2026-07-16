@@ -162,6 +162,73 @@ mingw32-make
 
 系统会先生成结构化 Git 执行计划；对高风险操作会要求二次确认。
 
+## 命令行辅助接口（gitsmart-cli）
+
+除图形界面外，项目还提供一个独立的控制台程序 `gitsmart-cli`，把核心 AI
+能力暴露为命令行子命令，便于集成到脚本或 Git Hook。它复用与 GUI 相同的核心
+模块，仅依赖 Qt Core + Network（不依赖 Widgets），可独立构建运行。
+
+### 构建
+
+CMake 会同时生成 GUI 程序（`7`）与命令行程序（`gitsmart-cli`）：
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target gitsmart-cli
+```
+
+### 子命令
+
+| 命令 | 说明 |
+| --- | --- |
+| `commit-msg` | 根据暂存区（或 `--working` 工作区）改动生成 Conventional Commits 提交信息 |
+| `review <file>` | 对单个文件的改动做 AI 语义 Diff 分析，支持 `--json` |
+| `ask "<prompt>"` | 向 AI 发送任意提示词，也可从标准输入读取（便于管道） |
+| `config` | 查看当前生效配置，或用 `--set-url/--set-key/--set-model/--set-timeout` 写入 |
+
+通用选项：`-C, --repo <path>` 指定仓库路径（默认当前目录）；`-h/--help`、`-v/--version`。
+
+退出码：`0` 成功、`1` 运行错误（AI 调用失败/无输出）、`2` 用法错误、`3` 环境错误（非 Git 仓库/缺少配置）。
+
+### 配置来源
+
+配置优先读取环境变量，其次回退到 GUI 保存的设置（`QSettings`），便于在 CI /
+Hook 等无界面环境中使用：
+
+```
+GITSMART_AI_URL      API 地址
+GITSMART_AI_KEY      API 密钥
+GITSMART_AI_MODEL    模型名（可选）
+GITSMART_AI_TIMEOUT  超时秒数（可选）
+```
+
+### 示例
+
+```bash
+# 从暂存区生成提交信息
+gitsmart-cli commit-msg -C /path/to/repo
+
+# 语义分析某文件改动并输出 JSON
+gitsmart-cli review src/main.cpp --json
+
+# 自由问答（管道输入）
+git diff | gitsmart-cli ask "用一句话总结这次改动"
+
+# 查看/修改配置
+gitsmart-cli config --set-model gpt-4o
+```
+
+### 作为 Git Hook 使用
+
+把下面内容写入 `.git/hooks/prepare-commit-msg` 并加执行权限，即可在 `git commit`
+未显式提供信息时自动填充 AI 生成的提交说明：
+
+```sh
+#!/bin/sh
+# 仅在没有指定 -m / 模板来源时自动生成（$2 为空表示普通提交）
+[ -z "$2" ] && gitsmart-cli commit-msg -o "$1"
+```
+
 ## 单元测试
 
 项目在 `test/` 目录中提供了基础单元测试。
