@@ -69,6 +69,12 @@ set(PROJECT_SOURCES
         resources.qrc
 )
 
+# Windows 应用程序图标：将 app.ico 嵌入可执行文件，
+# 使任务栏、资源管理器及安装后的快捷方式显示自定义图标。
+if(WIN32)
+    list(APPEND PROJECT_SOURCES app.rc)
+endif()
+
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(7
         MANUAL_FINALIZATION
