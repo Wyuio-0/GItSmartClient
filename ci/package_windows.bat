@@ -40,13 +40,21 @@ REM CMake 工程名是 7 -> 产出 7.exe; 安装包脚本要 gitclient.exe
 set "BUILT_EXE=build-win\7.exe"
 if not exist "%BUILT_EXE%" (echo 未找到编译产物 %BUILT_EXE% & exit /b 1)
 
+REM 命令行辅助程序 gitsmart-cli.exe，与 GUI 一起打进安装包
+set "BUILT_CLI=build-win\gitsmart-cli.exe"
+if not exist "%BUILT_CLI%" (echo 未找到编译产物 %BUILT_CLI% & exit /b 1)
+
 echo [3/5] 准备 dist 目录...
 if exist dist rmdir /s /q dist
 mkdir dist
 copy /y "%BUILT_EXE%" "dist\gitclient.exe" >nul || exit /b 1
+copy /y "%BUILT_CLI%" "dist\gitsmart-cli.exe" >nul || exit /b 1
 
 echo [4/5] windeployqt 收集 Qt 运行时 + MinGW 运行时...
 windeployqt --release --compiler-runtime --no-translations "dist\gitclient.exe" || exit /b 1
+REM CLI 依赖的 Qt Core/Network DLL 是 GUI 的子集，通常已被上面收集；
+REM 显式再跑一次，确保将来 GUI 依赖变化时 CLI 仍自带完整运行时。
+windeployqt --release --no-translations "dist\gitsmart-cli.exe" || exit /b 1
 
 echo [5/5] Inno Setup 打包 (版本 %APP_VERSION%)...
 "%ISCC%" /DMyAppVersion=%APP_VERSION% installer.iss || exit /b 1

@@ -9,8 +9,8 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core Widgets Network)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets Network)
 
 set(PROJECT_SOURCES
         main.cpp
@@ -116,3 +116,31 @@ install(TARGETS 7
 if(QT_VERSION_MAJOR EQUAL 6)
     qt_finalize_executable(7)
 endif()
+
+# ════════════════════════════════════════════════════════════════════════
+#  gitsmart-cli — 命令行辅助接口（控制台程序）
+#
+#  复用 GUI 的核心模块（AI / 语义 Diff / Git 服务），仅依赖 Qt Core + Network，
+#  不链接 Widgets，便于集成到脚本或 Git Hook。
+# ════════════════════════════════════════════════════════════════════════
+set(CLI_SOURCES
+        cli/cli_main.cpp
+        ai_helper.cpp
+        ai_helper.h
+        semantic_diff.cpp
+        semantic_diff.h
+        gitservice.cpp
+        gitservice.h
+)
+
+add_executable(gitsmart-cli ${CLI_SOURCES})
+target_include_directories(gitsmart-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(gitsmart-cli PRIVATE
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Network)
+# 明确为控制台程序（非 WIN32 GUI），确保 stdout/stderr 可用。
+set_target_properties(gitsmart-cli PROPERTIES WIN32_EXECUTABLE FALSE)
+
+install(TARGETS gitsmart-cli
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
