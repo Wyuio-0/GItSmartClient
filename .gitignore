@@ -79,6 +79,8 @@ CMakeLists.txt.user*
 .pch/
 .rcc/
 .uic/
+build_cmake/
+test/build*/
 /build*/
 
 # CI/CD Windows 打包产物

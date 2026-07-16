@@ -1,8 +1,12 @@
+# 构建产物目录
 build/
 build_test/
-# CMake 生成的构建产物目录（Makefile、.cmake、.make 等），不应纳入版本控制
+build*/
+
+# CMake 生成的构建文件，不应纳入版本控制
 CMakeFiles/
 CMakeCache.txt
+
 # 以下由 CMake 在 configure 时从上级目录自动拷贝，避免 MinGW 中文路径问题
 commit_graph_delegate.cpp
 commit_graph_delegate.h
