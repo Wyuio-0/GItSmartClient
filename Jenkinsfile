@@ -36,6 +36,8 @@ pipeline {
                     steps {
                         sh '''
                             set -e
+                            # 无头容器无 X display，令 Qt GUI 测试用离屏插件运行
+                            export QT_QPA_PLATFORM=offscreen
                             cmake -S test -B test/build -G Ninja -DCMAKE_BUILD_TYPE=Release
                             cmake --build test/build --parallel
                             ctest --test-dir test/build --output-on-failure --output-junit test-results.xml
