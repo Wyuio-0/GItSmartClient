@@ -1,0 +1,54 @@
+pipeline {
+    // 直接在预装 Qt6/CMake 的 Jenkins 容器内构建
+    agent any
+
+    options {
+        timestamps()
+        timeout(time: 40, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        BUILD_DIR = 'build'
+    }
+
+    stages {
+        stage('检出信息') {
+            steps {
+                sh '''
+                    set -e
+                    echo "分支: ${GIT_BRANCH:-unknown}"
+                    echo "提交: ${GIT_COMMIT:-unknown}"
+                    cmake --version
+                '''
+            }
+        }
+
+        stage('配置 (CMake)') {
+            steps {
+                sh '''
+                    set -e
+                    cmake -B "${BUILD_DIR}" -G Ninja -DCMAKE_BUILD_TYPE=Release
+                '''
+            }
+        }
+
+        stage('编译') {
+            steps {
+                sh 'cmake --build "${BUILD_DIR}" --parallel'
+            }
+        }
+
+        stage('归档产物') {
+            steps {
+                archiveArtifacts artifacts: 'build/7', fingerprint: true, allowEmptyArchive: false
+            }
+        }
+    }
+
+    post {
+        success { echo '构建成功，产物已归档。' }
+        failure { echo '构建失败，请查看上方日志。' }
+        always  { cleanWs() }
+    }
+}
