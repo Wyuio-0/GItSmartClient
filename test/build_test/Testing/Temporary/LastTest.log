@@ -1,0 +1,78 @@
+Start testing: Jul 16 16:32 中国标准时间
+----------------------------------------------------------
+1/5 Testing: SemanticDiff
+1/5 Test: SemanticDiff
+Command: "C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test/test_semantic_diff.exe"
+Directory: C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test
+"SemanticDiff" start time: Jul 16 16:32 中国标准时间
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.31 sec
+----------------------------------------------------------
+Test Passed.
+"SemanticDiff" end time: Jul 16 16:32 中国标准时间
+"SemanticDiff" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/5 Testing: ConflictResolver
+2/5 Test: ConflictResolver
+Command: "C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test/test_conflict_resolver.exe"
+Directory: C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test
+"ConflictResolver" start time: Jul 16 16:32 中国标准时间
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.36 sec
+----------------------------------------------------------
+Test Passed.
+"ConflictResolver" end time: Jul 16 16:32 中国标准时间
+"ConflictResolver" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/5 Testing: ConversationalGit
+3/5 Test: ConversationalGit
+Command: "C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test/test_conversational_git.exe"
+Directory: C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test
+"ConversationalGit" start time: Jul 16 16:32 中国标准时间
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.33 sec
+----------------------------------------------------------
+Test Passed.
+"ConversationalGit" end time: Jul 16 16:32 中国标准时间
+"ConversationalGit" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/5 Testing: CommitGraph
+4/5 Test: CommitGraph
+Command: "C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test/test_commit_graph.exe"
+Directory: C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test
+"CommitGraph" start time: Jul 16 16:32 中国标准时间
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.37 sec
+----------------------------------------------------------
+Test Passed.
+"CommitGraph" end time: Jul 16 16:32 中国标准时间
+"CommitGraph" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/5 Testing: GitServiceResult
+5/5 Test: GitServiceResult
+Command: "C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test/test_gitservice_result.exe"
+Directory: C:/Users/lzx/Desktop/git_ui-master/merge4.2/git_ui_final/test/build_test
+"GitServiceResult" start time: Jul 16 16:32 中国标准时间
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.45 sec
+----------------------------------------------------------
+Test Passed.
+"GitServiceResult" end time: Jul 16 16:32 中国标准时间
+"GitServiceResult" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Jul 16 16:32 中国标准时间

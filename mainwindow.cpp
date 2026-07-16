@@ -24,6 +24,10 @@
 #include <QBrush>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -38,6 +42,9 @@
 #include <QMap>
 #include <QMenu>
 #include <QMenuBar>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
@@ -811,19 +818,131 @@ void MainWindow::setupConnections()
             .arg(changedFiles.join(QStringLiteral("\n")),
                  fileDiffs.join(QStringLiteral("\n\n")));
 
-        refreshStatusBar(QStringLiteral("AI 生成中..."));
-
-        QString result = askAI(apiUrl, apiKey, model, prompt, getAITimeout() * 1000);
-
-        if (result.isEmpty()) {
-            QMessageBox::warning(this,
-                QStringLiteral("生成失败"),
-                QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
-            refreshStatusBar(QStringLiteral("AI 生成失败"));
-        } else {
-            ui->editCommitMessage->setText(result);
-            refreshStatusBar(QStringLiteral("AI 提交信息已生成"));
+        // 截断过长的 prompt（DeepSeek 等 API 对总 token 有限制）
+        if (prompt.size() > 12000) {
+            prompt = prompt.left(12000) + QStringLiteral("\n\n...（因内容过长已截断）");
         }
+
+        // ── 异步调用 AI（不阻塞 UI） ──
+        auto *dlg = new QDialog(this);
+        dlg->setWindowTitle(QStringLiteral("AI 生成中"));
+        dlg->setFixedSize(320, 120);
+        dlg->setWindowFlags((dlg->windowFlags() & ~Qt::WindowContextHelpButtonHint)
+                            | Qt::Dialog | Qt::WindowTitleHint);
+        dlg->setModal(true);
+        auto *dlgLayout = new QVBoxLayout(dlg);
+        dlgLayout->setSpacing(16);
+        auto *dlgLabel = new QLabel(QStringLiteral("⏳ AI 正在生成提交信息…\n请稍候"), dlg);
+        dlgLabel->setAlignment(Qt::AlignCenter);
+        dlgLabel->setStyleSheet(QStringLiteral("font-size:14px; color:#4b5563; padding-top:16px;"));
+        dlgLayout->addWidget(dlgLabel);
+        auto *cancelBtn = new QPushButton(QStringLiteral("取消"), dlg);
+        cancelBtn->setCursor(Qt::PointingHandCursor);
+        cancelBtn->setStyleSheet(QStringLiteral(
+            "QPushButton { padding:6px 20px; border-radius:4px; background:#f0f2f5; }"
+            "QPushButton:hover { background:#e5e7eb; }"));
+        dlgLayout->addWidget(cancelBtn, 0, Qt::AlignCenter);
+
+        // 构建请求
+        QJsonObject userMsg;
+        userMsg[QStringLiteral("role")]    = QStringLiteral("user");
+        userMsg[QStringLiteral("content")] = prompt;
+        QJsonArray messages;
+        messages.append(userMsg);
+        QJsonObject body;
+        body[QStringLiteral("model")]    = model;
+        body[QStringLiteral("messages")] = messages;
+        QByteArray requestData = QJsonDocument(body).toJson(QJsonDocument::Compact);
+
+        auto *mgr = new QNetworkAccessManager(dlg);
+        QNetworkRequest req{QUrl(apiUrl)};
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        req.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(apiKey).toUtf8());
+        req.setTransferTimeout(getAITimeout() * 1000);
+        QNetworkReply *reply = mgr->post(req, requestData);
+
+        refreshStatusBar(QStringLiteral("AI 生成中…"));
+        showBusyIndicator(QStringLiteral("AI 正在生成提交信息…"));
+
+        // 请求完成 → 关闭对话框、处理结果
+        connect(reply, &QNetworkReply::finished, this, [this, dlg, reply]() {
+            hideBusyIndicator();
+            dlg->close();
+
+            // 用户取消 → 静默忽略
+            if (reply->error() == QNetworkReply::OperationCanceledError) {
+                reply->deleteLater();
+                return;
+            }
+            if (reply->error() != QNetworkReply::NoError) {
+                // 读取响应正文（即使出错，服务端也可能返回详细错误信息）
+                const QByteArray errBody = reply->readAll();
+                QString detail = reply->errorString();
+                if (!errBody.isEmpty()) {
+                    // 尝试解析 JSON 错误信息
+                    QJsonDocument errDoc = QJsonDocument::fromJson(errBody);
+                    if (errDoc.isObject()) {
+                        QJsonObject errObj = errDoc.object();
+                        // DeepSeek/OpenAI 格式: { "error": { "message": "...", "type": "..." } }
+                        if (errObj.contains(QStringLiteral("error"))) {
+                            QJsonObject e = errObj[QStringLiteral("error")].toObject();
+                            if (e.contains(QStringLiteral("message")))
+                                detail = e[QStringLiteral("message")].toString();
+                        }
+                    }
+                    if (detail.length() > 300)
+                        detail = detail.left(300) + QStringLiteral("...");
+                }
+                QMessageBox::warning(this,
+                    QStringLiteral("AI 调用失败"),
+                    QStringLiteral("AI 调用失败。\n错误: %1\n\n请检查网络和 AI 设置。")
+                        .arg(detail));
+                refreshStatusBar(QStringLiteral("AI 生成失败"));
+                reply->deleteLater();
+                return;
+            }
+
+            const QByteArray data = reply->readAll();
+            reply->deleteLater();
+
+            QJsonDocument doc = QJsonDocument::fromJson(data);
+            if (doc.isNull() || !doc.isObject()) {
+                QMessageBox::warning(this, QStringLiteral("解析失败"),
+                    QStringLiteral("AI 返回了无法解析的响应。"));
+                refreshStatusBar(QStringLiteral("AI 响应解析失败"));
+                return;
+            }
+
+            const QString result = doc.object()[QStringLiteral("choices")]
+                .toArray()[0].toObject()[QStringLiteral("message")]
+                .toObject()[QStringLiteral("content")].toString().trimmed();
+
+            if (result.isEmpty()) {
+                QMessageBox::warning(this,
+                    QStringLiteral("生成失败"),
+                    QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
+                refreshStatusBar(QStringLiteral("AI 生成失败"));
+            } else {
+                ui->editCommitMessage->setText(result);
+                refreshStatusBar(QStringLiteral("AI 提交信息已生成"));
+            }
+        });
+
+        // 取消按钮 → 中止请求并关闭
+        connect(cancelBtn, &QPushButton::clicked, dlg, [dlg, reply]() {
+            reply->abort();
+            dlg->close();
+        });
+
+        // 弹窗关闭时清理（若请求尚未完成则中止）
+        connect(dlg, &QDialog::finished, this, [this, reply](int) {
+            if (!reply->isFinished()) {
+                reply->abort();
+            }
+            refreshStatusBar(QStringLiteral("已取消 AI 生成"));
+        });
+
+        dlg->exec();
     });
 
     connect(ui->buttonOpenRepoWelcome, &QPushButton::clicked, this, &MainWindow::openRepositoryPrototype);

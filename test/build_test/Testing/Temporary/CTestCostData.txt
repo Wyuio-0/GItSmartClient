@@ -1,0 +1,6 @@
+SemanticDiff 1 0.309699
+ConflictResolver 1 0.36498
+ConversationalGit 1 0.328309
+CommitGraph 1 0.369422
+GitServiceResult 1 0.453676
+---

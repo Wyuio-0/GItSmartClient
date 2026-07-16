@@ -30,6 +30,8 @@ set(PROJECT_SOURCES
         clone_dialog.ui
         deco_bg.cpp
         deco_bg.h
+        git_setup_dialog.cpp
+        git_setup_dialog.h
         gitservice.cpp
         gitservice.h
         help_dialog.cpp
