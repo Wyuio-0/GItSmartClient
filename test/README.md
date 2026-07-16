@@ -7,7 +7,9 @@
 | SemanticDiff（语义差异分析） | `test_semantic_diff.cpp` | 3 |
 | ConflictResolver（冲突解析器） | `test_conflict_resolver.cpp` | 1 |
 | ConversationalGit（Git 对话助手） | `test_conversational_git.cpp` | 1 |
-| **合计** | | **5** |
+| CommitGraph（提交图谱委托） | `test_commit_graph_delegate.cpp` | 1 |
+| GitServiceResult（Git 执行结果） | `test_gitservice_result.cpp` | 2 |
+| **合计** | | **8** |
 
 ## 环境要求
 
@@ -41,7 +43,7 @@ ctest
 
 ```
 # Windows (MinGW)
-cmake -S . -B build -DCMAKE_PREFIX_PATH=D:/Qt/6.11.1/llvm-mingw_64
+cmake -S . -B build -DCMAKE_PREFIX_PATH=D:/Qt/6.11.1/mingw_64
 
 # Windows (MSVC)
 cmake -S . -B build -DCMAKE_PREFIX_PATH=C:/Qt/6.8.0/msvc2022_64
@@ -69,5 +71,5 @@ cp test_*.cpp ../*.h ../*.cpp /tmp/sd_test/
 |---|---|
 | `test_*.cpp` | 测试代码 |
 | `git_service_stub.cpp` | GitService 桩模块（避免链接真实的 git 调用） |
-| `CMakeLists.txt` | CMake 构建配置（3 个可执行目标） |
+| `CMakeLists.txt` | CMake 构建配置（5 个可执行目标） |
 | `run_test.bat` | Windows 一键运行脚本（本机路径，仅作者可用） |
