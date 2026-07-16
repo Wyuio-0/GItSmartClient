@@ -1,0 +1,4 @@
+// Windows 可执行文件图标资源
+// 使 gitclient.exe 在任务栏、资源管理器及快捷方式中显示 app.ico。
+// ID 采用 Qt/MinGW 约定的 IDI_ICON1，确保被识别为应用程序主图标。
+IDI_ICON1 ICON DISCARDABLE "app.ico"

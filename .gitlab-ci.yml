@@ -1,0 +1,69 @@
+# ============================================================
+#  GitLab CI/CD —— Git UI Client
+#  流水线在 Windows Runner (标签 win-pkg) 上完成：构建 → 测试 → 打包 → 发布。
+#
+#  win-pkg 需具备： Qt6(MinGW) / CMake / Ninja / g++ / windeployqt / Inno Setup(ISCC)
+#  发布阶段需在  Settings > CI/CD > Variables  配置：
+#    GITLAB_TOKEN  (Masked，需 api 权限的 access token)
+# ============================================================
+
+stages:
+  - build
+  - test
+  - package
+  - release
+
+default:
+  tags:
+    - win-pkg          # 全部作业跑在这台 Windows 打包机上
+
+variables:
+  # 版本号 = 1.0.<流水线序号>，供打包与发布共用
+  APP_VERSION: "1.0.$CI_PIPELINE_IID"
+  # 下列变量供 ci\publish_gitlab_release.bat 复用（脚本原为 Jenkins 变量名）
+  BUILD_NUMBER: "$CI_PIPELINE_IID"
+  GIT_COMMIT: "$CI_COMMIT_SHA"
+
+# ── 1) 构建：Release 编译 GUI + CLI，验证主程序可编译 ──
+build:
+  stage: build
+  script:
+    - cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build --parallel
+
+# ── 2) 单元测试：ctest 运行，输出 JUnit 报告供 GitLab 展示 ──
+test:
+  stage: test
+  script:
+    - cmake -S test -B test/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    - cmake --build test/build --parallel
+    - ctest --test-dir test/build --output-on-failure --output-junit test-results.xml
+  artifacts:
+    when: always
+    reports:
+      junit: test/build/test-results.xml
+    paths:
+      - test/build/test-results.xml
+    expire_in: 1 week
+
+# ── 3) 打包：调用现有脚本产出 Inno Setup 安装包并归档 ──
+package:
+  stage: package
+  script:
+    - cmd /c "ci\package_windows.bat %APP_VERSION%"
+  artifacts:
+    name: "GitUIClient-Setup-$APP_VERSION"
+    paths:
+      - installer_output/GitUIClient-Setup-*.exe
+    expire_in: 4 weeks
+  rules:
+    # 仅默认分支打包，避免每个特性分支都产出安装包
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+# ── 4) 发布：上传安装包到通用包仓库并创建 GitLab Release ──
+release:
+  stage: release
+  script:
+    - cmd /c "ci\publish_gitlab_release.bat %APP_VERSION% installer_output\GitUIClient-Setup-%APP_VERSION%.exe"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

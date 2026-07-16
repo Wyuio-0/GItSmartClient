@@ -32,6 +32,8 @@ qrc_*.cpp
 Thumbs.db
 *.res
 *.rc
+# 例外：手写的应用图标资源，需纳入版本控制供 CI 构建使用
+!app.rc
 /.qmake.cache
 /.qmake.stash
 
