@@ -74,7 +74,10 @@ pipeline {
                     }
                 }
             }
-            post { always { cleanWs() } }
+            // Windows 上新编译的 exe/dll 常被 Defender 实时扫描或残留句柄短暂占用，
+            // cleanWs 默认只重试 3 次×0.1s 易失败。notFailBuild 让清理失败不拖垮整条流水线
+            // （产物此时已归档、Release 已发布）；关闭延迟擦除，直接同步删除更稳。
+            post { always { cleanWs notFailBuild: true, disableDeferredWipeout: true } }
         }
     }
 
