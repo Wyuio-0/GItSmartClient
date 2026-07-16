@@ -1,77 +1,82 @@
 pipeline {
-    // 直接在预装 Qt6/CMake 的 Jenkins 容器内构建
-    agent any
+    // 各 stage 各自指定节点：Linux 容器做 CI，Windows 节点做 CD 打包
+    agent none
 
     options {
         timestamps()
-        timeout(time: 40, unit: 'MINUTES')
+        timeout(time: 60, unit: 'MINUTES')
         disableConcurrentBuilds()
     }
 
     triggers {
-        // 每 2 分钟轮询一次远程仓库，发现新 commit 即自动构建。
-        // GitLab 服务器无法回连本机 localhost，故用轮询而非 webhook。
+        // 每 2 分钟轮询远程仓库；GitLab 无法回连本机，故用轮询而非 webhook
         pollSCM('H/2 * * * *')
     }
 
     environment {
-        BUILD_DIR = 'build'
+        // 版本号 = 1.0.<Jenkins 构建号>，供打包和发布共用
+        APP_VERSION = "1.0.${BUILD_NUMBER}"
     }
 
     stages {
-        stage('检出信息') {
-            steps {
-                sh '''
-                    set -e
-                    echo "分支: ${GIT_BRANCH:-unknown}"
-                    echo "提交: ${GIT_COMMIT:-unknown}"
-                    cmake --version
-                '''
-            }
-        }
-
-        stage('配置 (CMake)') {
-            steps {
-                sh '''
-                    set -e
-                    cmake -B "${BUILD_DIR}" -G Ninja -DCMAKE_BUILD_TYPE=Release
-                '''
-            }
-        }
-
-        stage('编译') {
-            steps {
-                sh 'cmake --build "${BUILD_DIR}" --parallel'
-            }
-        }
-
-        stage('单元测试') {
-            steps {
-                sh '''
-                    set -e
-                    cmake -S test -B test/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-                    cmake --build test/build --parallel
-                    # 运行全部 CTest 用例，输出 JUnit XML 供 Jenkins 收集
-                    ctest --test-dir test/build --output-on-failure --output-junit test-results.xml
-                '''
-            }
-            post {
-                always {
-                    junit testResults: 'test/build/test-results.xml', allowEmptyResults: false
+        stage('Linux CI (构建+测试)') {
+            agent { label 'linux' }
+            stages {
+                stage('配置+编译') {
+                    steps {
+                        sh '''
+                            set -e
+                            cmake --version
+                            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+                            cmake --build build --parallel
+                        '''
+                    }
+                }
+                stage('单元测试') {
+                    steps {
+                        sh '''
+                            set -e
+                            cmake -S test -B test/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+                            cmake --build test/build --parallel
+                            ctest --test-dir test/build --output-on-failure --output-junit test-results.xml
+                        '''
+                    }
+                    post {
+                        always { junit testResults: 'test/build/test-results.xml', allowEmptyResults: false }
+                    }
                 }
             }
+            post { always { cleanWs() } }
         }
 
-        stage('归档产物') {
-            steps {
-                archiveArtifacts artifacts: 'build/7', fingerprint: true, allowEmptyArchive: false
+        stage('Windows CD (打包+发布)') {
+            agent { label 'windows' }
+            stages {
+                stage('打包安装包') {
+                    steps {
+                        bat 'ci\\package_windows.bat %APP_VERSION%'
+                    }
+                    post {
+                        success {
+                            archiveArtifacts artifacts: "installer_output/GitUIClient-Setup-*.exe",
+                                             fingerprint: true, allowEmptyArchive: false
+                        }
+                    }
+                }
+                stage('发布到 GitLab Releases') {
+                    steps {
+                        withCredentials([string(credentialsId: 'gitlab-token', variable: 'GITLAB_TOKEN')]) {
+                            bat 'ci\\publish_gitlab_release.bat %APP_VERSION% installer_output\\GitUIClient-Setup-%APP_VERSION%.exe'
+                        }
+                    }
+                }
             }
+            post { always { cleanWs() } }
         }
     }
 
     post {
-        success { echo '构建成功，产物已归档。' }
-        failure { echo '构建失败，请查看上方日志。' }
-        always  { cleanWs() }
+        success { echo "构建+打包+发布成功：版本 ${APP_VERSION}" }
+        failure { echo '流水线失败，请查看上方日志。' }
     }
 }

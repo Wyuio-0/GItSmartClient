@@ -80,3 +80,7 @@ CMakeLists.txt.user*
 .rcc/
 .uic/
 /build*/
+
+# CI/CD Windows 打包产物
+/dist/
+/installer_output/

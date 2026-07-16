@@ -2,7 +2,10 @@
 ; 编译： ISCC.exe installer.iss   ->  输出 installer_output\GitUIClient-Setup-1.0.0.exe
 
 #define MyAppName "Git UI Client"
-#define MyAppVersion "1.0.0"
+; 版本号可由命令行覆盖： ISCC.exe /DMyAppVersion=1.2.3 installer.iss
+#ifndef MyAppVersion
+  #define MyAppVersion "1.0.0"
+#endif
 #define MyAppPublisher "Wyuio"
 #define MyAppExeName "gitclient.exe"
 
