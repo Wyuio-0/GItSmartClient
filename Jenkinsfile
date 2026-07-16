@@ -39,6 +39,23 @@ pipeline {
             }
         }
 
+        stage('单元测试') {
+            steps {
+                sh '''
+                    set -e
+                    cmake -S test -B test/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+                    cmake --build test/build --parallel
+                    # 运行全部 CTest 用例，输出 JUnit XML 供 Jenkins 收集
+                    ctest --test-dir test/build --output-on-failure --output-junit test-results.xml
+                '''
+            }
+            post {
+                always {
+                    junit testResults: 'test/build/test-results.xml', allowEmptyResults: false
+                }
+            }
+        }
+
         stage('归档产物') {
             steps {
                 archiveArtifacts artifacts: 'build/7', fingerprint: true, allowEmptyArchive: false
