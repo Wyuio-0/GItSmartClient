@@ -8,6 +8,12 @@ pipeline {
         disableConcurrentBuilds()
     }
 
+    triggers {
+        // 每 2 分钟轮询一次远程仓库，发现新 commit 即自动构建。
+        // GitLab 服务器无法回连本机 localhost，故用轮询而非 webhook。
+        pollSCM('H/2 * * * *')
+    }
+
     environment {
         BUILD_DIR = 'build'
     }
