@@ -1814,7 +1814,7 @@ void MainWindow::onTreeItemContextMenuRequested(const QPoint &pos)
 
 void MainWindow::onCloseDiffView()
 {
-    // 差分カラムは常时显示，关闭时清空内容并给出占位提示。
+    // 差异预览区常时显示，关闭时清空内容并给出占位提示。
     if (ui->labelPreviewFileName != nullptr) {
         ui->labelPreviewFileName->clear();
     }
@@ -1835,7 +1835,7 @@ void MainWindow::showFileDiff(const QString &filePath)
         return;
     }
 
-    // 差分カラムに表示（常时显示，无需切换页）
+    // 在差异预览区显示（常时显示，无需切换页）
     ui->labelPreviewFileName->setText(filePath);
 
     // ── frontend: 检查是否为未跟踪文件，是则直接显示内容 ──
