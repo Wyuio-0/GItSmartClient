@@ -22,19 +22,30 @@ set "FILENAME=GitUIClient-Setup-%APP_VERSION%.exe"
 set "PKG_URL=%API%/packages/generic/git-ui-client/%APP_VERSION%/%FILENAME%"
 
 echo [1/2] 上传安装包到通用包仓库...
-curl -sf --header "PRIVATE-TOKEN: %GITLAB_TOKEN%" ^
-     --upload-file "%PKG_FILE%" "%PKG_URL%" || (echo 上传失败 & exit /b 1)
+echo   目标 URL: %PKG_URL%
+for /f %%C in ('curl -s -S --show-error -o upload_resp.txt -w "%%{http_code}" ^
+     --header "PRIVATE-TOKEN: %GITLAB_TOKEN%" ^
+     --upload-file "%PKG_FILE%" "%PKG_URL%"') do set "UP_CODE=%%C"
+echo   上传返回 HTTP %UP_CODE%
+type upload_resp.txt
+echo.
+if not "%UP_CODE%"=="201" (echo 上传失败 HTTP %UP_CODE%, 见上方返回内容 & exit /b 1)
 
 echo.
 echo [2/2] 创建 Release %TAG% ...
-curl -sf --request POST --header "PRIVATE-TOKEN: %GITLAB_TOKEN%" ^
+for /f %%C in ('curl -s -S --show-error -o rel_resp.txt -w "%%{http_code}" ^
+     --request POST --header "PRIVATE-TOKEN: %GITLAB_TOKEN%" ^
      --data "name=Git UI Client %APP_VERSION%" ^
      --data "tag_name=%TAG%" ^
      --data "ref=%GIT_COMMIT%" ^
      --data "description=自动构建发布 (Jenkins build %BUILD_NUMBER%)" ^
      --data "assets[links][][name]=%FILENAME%" ^
      --data "assets[links][][url]=%PKG_URL%" ^
-     "%API%/releases" || (echo 创建 Release 失败 & exit /b 1)
+     "%API%/releases"') do set "REL_CODE=%%C"
+echo   创建 Release 返回 HTTP %REL_CODE%
+type rel_resp.txt
+echo.
+if not "%REL_CODE%"=="201" (echo 创建 Release 失败 HTTP %REL_CODE%, 见上方返回内容 & exit /b 1)
 
 echo.
 echo 发布完成: %TAG%
