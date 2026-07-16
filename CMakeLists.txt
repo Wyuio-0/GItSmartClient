@@ -32,6 +32,8 @@ set(PROJECT_SOURCES
         deco_bg.h
         gitservice.cpp
         gitservice.h
+        git_setup_dialog.cpp
+        git_setup_dialog.h
         help_dialog.cpp
         help_dialog.h
         help_dialog.ui
