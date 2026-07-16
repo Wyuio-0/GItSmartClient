@@ -13,16 +13,25 @@ stages:
   - package
   - release
 
-default:
-  tags:
-    - win-pkg          # 全部作业跑在这台 Windows 打包机上
-
 variables:
   # 版本号 = 1.0.<流水线序号>，供打包与发布共用
   APP_VERSION: "1.0.$CI_PIPELINE_IID"
   # 下列变量供 ci\publish_gitlab_release.bat 复用（脚本原为 Jenkins 变量名）
   BUILD_NUMBER: "$CI_PIPELINE_IID"
   GIT_COMMIT: "$CI_COMMIT_SHA"
+  # 工具链根目录（与 ci\package_windows.bat 默认值一致，可在 Runner 环境变量覆盖）
+  QT_DIR: "D:\\Qt\\6.11.1\\mingw_64"
+  MINGW_DIR: "D:\\Qt\\Tools\\mingw1310_64"
+  CMAKE_DIR: "D:\\Qt\\Tools\\CMake_64\\bin"
+  NINJA_DIR: "D:\\Qt\\Tools\\Ninja"
+
+# 全局默认：作业跑在 win-pkg，且执行前把工具链塞进 PATH
+# （避免依赖服务账户 Local System 的系统 PATH）
+default:
+  tags:
+    - win-pkg
+  before_script:
+    - $env:PATH = "$env:QT_DIR\bin;$env:MINGW_DIR\bin;$env:CMAKE_DIR;$env:NINJA_DIR;$env:PATH"
 
 # ── 1) 构建：Release 编译 GUI + CLI，验证主程序可编译 ──
 build:
