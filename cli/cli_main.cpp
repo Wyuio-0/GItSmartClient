@@ -21,10 +21,70 @@
 #include "semantic_diff.h"
 #include "gitservice.h"
 
+#include <cstdio>
+
+#ifdef Q_OS_WIN
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#  include <io.h>
+#endif
+
 namespace {
 
-QTextStream &sout() { static QTextStream s(stdout); return s; }
-QTextStream &serr() { static QTextStream s(stderr); return s; }
+// ── 跨编码安全的控制台输出 ──
+// Windows cmd.exe 默认代码页为 GBK，直接写 UTF-8 字节会乱码。
+// 因此：目标是真实控制台时，转 UTF-16 用 WriteConsoleW 写（绕开代码页，
+// 中文稳定正确）；被重定向到文件/管道（脚本 / Git Hook 场景）时，写
+// UTF-8 字节，保证下游拿到标准 UTF-8。
+class OutStream {
+public:
+    explicit OutStream(FILE *stream) : m_file(stream) {}
+
+    template <typename T>
+    OutStream &operator<<(const T &value)
+    {
+        QTextStream ts(&m_buffer);
+        ts << value;
+        return *this;
+    }
+
+    void flush()
+    {
+        if (m_buffer.isEmpty())
+            return;
+#ifdef Q_OS_WIN
+        const int fd = _fileno(m_file);
+        const HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+        DWORD mode = 0;
+        if (h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode)) {
+            // 真实控制台：写宽字符，绕开代码页。
+            const std::wstring w = m_buffer.toStdWString();
+            DWORD written = 0;
+            WriteConsoleW(h, w.c_str(), static_cast<DWORD>(w.size()),
+                          &written, nullptr);
+            m_buffer.clear();
+            return;
+        }
+#endif
+        // 非控制台（文件 / 管道）或非 Windows：写 UTF-8。
+        const QByteArray utf8 = m_buffer.toUtf8();
+        std::fwrite(utf8.constData(), 1, static_cast<size_t>(utf8.size()), m_file);
+        std::fflush(m_file);
+        m_buffer.clear();
+    }
+
+private:
+    FILE *m_file;
+    QString m_buffer;
+};
+
+OutStream &sout() { static OutStream s(stdout); return s; }
+OutStream &serr() { static OutStream s(stderr); return s; }
 
 // 退出码常量
 enum ExitCode { kOk = 0, kRuntimeError = 1, kUsageError = 2, kEnvError = 3 };
