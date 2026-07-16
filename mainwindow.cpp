@@ -17,6 +17,7 @@
 #include "background_dialog.h"
 #include "remote_branch_dialog.h"
 #include "remote_dialog.h"
+#include "git_setup_dialog.h"
 
 #include <QAction>
 #include <QApplication>
@@ -95,6 +96,18 @@ MainWindow::MainWindow(QWidget *parent)
     , m_commitGraphDelegate(nullptr)
 {
     ui->setupUi(this);
+
+    // ── 启动时检测 Git 是否已安装 ──
+    // 未安装时弹出引导对话框，用户安装后点击"重新检测"可通过。
+    // 若用户选择"退出应用"，窗口将在事件循环启动后立即关闭。
+    if (!GitService::isGitAvailable()) {
+        GitSetupDialog dlg(GitSetupDialog::Startup, this);
+        if (dlg.exec() != QDialog::Accepted) {
+            // 用户选择退出 — 标记窗口稍后关闭
+            QTimer::singleShot(0, this, &QWidget::close);
+        }
+    }
+
     // 切换 stackedMain 页面时自动调整窗口尺寸：欢迎页收缩、工作区恢复。
     connect(ui->stackedMain, &QStackedWidget::currentChanged,
             this, &MainWindow::adjustWindowForPage);
@@ -739,7 +752,7 @@ void MainWindow::setupConnections()
             return;
         }
 
-        // 收集变更文件及其 diff
+        // 收集变更文件及其 diff（同时获取暂存区和工作区的变更）
         QStringList changedFiles;
         QStringList fileDiffs;
         for (const GitService::FileStatus &s : m_cachedStatus) {
@@ -748,9 +761,26 @@ void MainWindow::setupConnections()
             if (s.xStatus.isSpace() && s.yStatus.isSpace())
                 continue;
             changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
-            QString diff = getFileDiff(m_currentRepoPath, s.path);
-            if (!diff.isEmpty())
-                fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
+
+            // 工作区 diff（未暂存的修改）
+            const QString workDiff = getFileDiff(m_currentRepoPath, s.path);
+            // 暂存区 diff（已 git add 的修改）
+            const GitService::Result stagedResult = GitService::getFileDiff(
+                m_currentRepoPath, s.path, true);
+            const QString stagedDiff = stagedResult.success
+                ? stagedResult.standardOutput : QString();
+
+            if (!workDiff.isEmpty() || !stagedDiff.isEmpty()) {
+                QString combined;
+                if (!workDiff.isEmpty())
+                    combined += QStringLiteral("【工作区】\n") + workDiff;
+                if (!stagedDiff.isEmpty()) {
+                    if (!combined.isEmpty())
+                        combined += QStringLiteral("\n\n");
+                    combined += QStringLiteral("【暂存区】\n") + stagedDiff;
+                }
+                fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, combined);
+            }
         }
 
         if (changedFiles.isEmpty()) {
@@ -1212,11 +1242,13 @@ void MainWindow::openRepositoryPrototype()
 void MainWindow::initRepository()
 {
     if (!GitService::isGitAvailable()) {
-        QMessageBox::warning(this,
-                             QStringLiteral("未检测到 Git"),
-                             QStringLiteral("请先安装 Git，再执行初始化仓库。"));
-        refreshStatusBar(QStringLiteral("初始化失败：未检测到 Git"));
-        return;
+        GitSetupDialog dlg(GitSetupDialog::Warning, this);
+        dlg.exec(); // 用户可在安装后点"重新检测"，或点"跳过"继续
+        if (!dlg.isGitReady()) {
+            // 用户选择跳过，不再执行操作
+            refreshStatusBar(QStringLiteral("初始化失败：未检测到 Git"));
+            return;
+        }
     }
 
     const QString directory = QFileDialog::getExistingDirectory(this,
@@ -1279,10 +1311,7 @@ void MainWindow::onRefreshFileStatus()
     }
 
     if (!GitService::isGitAvailable()) {
-        QMessageBox::warning(this,
-                             QStringLiteral("未检测到 Git"),
-                             QStringLiteral("检测不到本机的 Git 命令，请先安装 Git。"));
-        refreshStatusBar(QStringLiteral("刷新失败：未检测到 Git"));
+        refreshStatusBar(QStringLiteral("⚠ Git 不可用"));
         refreshFileTree();
         return;
     }
@@ -2285,6 +2314,51 @@ void MainWindow::setupWelcomeContent()
         // Insert before the last item (labelWelcomeMenuHint)
         const int insertPos = cardLayout->count() - 1;
         cardLayout->insertWidget(insertPos, m_recentRepoList);
+    }
+
+    // ── Git 状态指示 ──
+    auto *gitStatusLayout = new QHBoxLayout();
+    gitStatusLayout->setSpacing(6);
+    auto *gitDot = new QLabel(this);
+    gitDot->setFixedSize(8, 8);
+    auto *gitLabel = new QLabel(this);
+    QFont gitFont = gitLabel->font();
+    gitFont.setPointSize(9);
+    gitLabel->setFont(gitFont);
+
+    const bool gitOk = GitService::isGitAvailable();
+    if (gitOk) {
+        QPixmap greenDot(8, 8);
+        greenDot.fill(Qt::transparent);
+        QPainter gp(&greenDot);
+        gp.setRenderHint(QPainter::Antialiasing);
+        gp.setBrush(QColor(0x22, 0xc5, 0x5e));
+        gp.setPen(Qt::NoPen);
+        gp.drawEllipse(QPointF(4, 4), 3.5, 3.5);
+        gp.end();
+        gitDot->setPixmap(greenDot);
+        gitLabel->setText(QStringLiteral("Git 已就绪"));
+        gitLabel->setStyleSheet(QStringLiteral("color:#22c55e;"));
+    } else {
+        QPixmap redDot(8, 8);
+        redDot.fill(Qt::transparent);
+        QPainter rp(&redDot);
+        rp.setRenderHint(QPainter::Antialiasing);
+        rp.setBrush(QColor(0xef, 0x44, 0x44));
+        rp.setPen(Qt::NoPen);
+        rp.drawEllipse(QPointF(4, 4), 3.5, 3.5);
+        rp.end();
+        gitDot->setPixmap(redDot);
+        gitLabel->setText(QStringLiteral("Git 未安装"));
+        gitLabel->setStyleSheet(QStringLiteral("color:#ef4444;"));
+    }
+    gitStatusLayout->addWidget(gitDot);
+    gitStatusLayout->addWidget(gitLabel);
+    gitStatusLayout->addStretch(1);
+
+    if (cardLayout != nullptr) {
+        const int insertPos = cardLayout->count() - 1;
+        cardLayout->insertLayout(insertPos, gitStatusLayout);
     }
 
     connect(m_recentRepoList, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {

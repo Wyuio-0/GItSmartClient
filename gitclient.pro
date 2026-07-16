@@ -26,6 +26,7 @@ SOURCES += \
     conversational_git.cpp \
     conversational_git_dialog.cpp \
     deco_bg.cpp \
+    git_setup_dialog.cpp \
     gitservice.cpp \
     help_dialog.cpp \
     lightbutton.cpp \
@@ -50,6 +51,7 @@ HEADERS += \
     conversational_git.h \
     conversational_git_dialog.h \
     deco_bg.h \
+    git_setup_dialog.h \
     gitservice.h \
     help_dialog.h \
     lightbutton.h \
