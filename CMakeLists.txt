@@ -100,6 +100,11 @@ endif()
 
 target_link_libraries(7 PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network)
 
+# Windows DPAPI 用于 API Key 加密存储
+if(WIN32)
+    target_link_libraries(7 PRIVATE crypt32)
+endif()
+
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
 # If you are developing for iOS or macOS you should consider setting an
 # explicit, fixed bundle identifier manually though.
@@ -146,6 +151,10 @@ target_include_directories(gitsmart-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(gitsmart-cli PRIVATE
         Qt${QT_VERSION_MAJOR}::Core
         Qt${QT_VERSION_MAJOR}::Network)
+
+if(WIN32)
+    target_link_libraries(gitsmart-cli PRIVATE crypt32)
+endif()
 # 明确为控制台程序（非 WIN32 GUI），确保 stdout/stderr 可用。
 set_target_properties(gitsmart-cli PROPERTIES WIN32_EXECUTABLE FALSE)
 

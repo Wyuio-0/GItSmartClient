@@ -1,6 +1,9 @@
 
 QT       += core gui network
 
+# Windows DPAPI 用于 API Key 加密存储
+win32: LIBS += -lcrypt32
+
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
 CONFIG += c++17
