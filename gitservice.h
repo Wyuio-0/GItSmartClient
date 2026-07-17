@@ -220,6 +220,25 @@ public:
                                   QVector<FileStatus> *files,
                                   QString *errorHint = nullptr);
 
+    // ── 纯解析函数（供测试使用，不依赖实际 git 执行） ──
+
+    /// 解析 ``git status --porcelain=v1`` 输出，填充 files 列表。
+    static void parseFileStatus(const QString &porcelainOutput,
+                                QVector<FileStatus> *files);
+
+    /// 解析 ``git remote -v`` 输出，填充 remotes 列表。
+    static void parseRemotes(const QString &remoteOutput,
+                              QVector<RemoteInfo> *remotes);
+
+    /// 解析 ``git branch -a`` 输出，填充 branches 列表。
+    static void parseBranches(const QString &branchOutput,
+                               QVector<BranchInfo> *branches);
+
+    /// 解析 ``git log --pretty=format:...`` 输出（特殊分隔符格式），填充 commits 列表。
+    /// 分隔符：字段 \x1f，提交 \x1e。
+    static void parseCommitLog(const QString &logOutput,
+                                QVector<CommitInfo> *commits);
+
 private:
     static QString findGitExecutable();
 };

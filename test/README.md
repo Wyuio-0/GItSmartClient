@@ -10,7 +10,8 @@
 | ConversationalGit（Git 对话助手） | `test_conversational_git.cpp` | 12 |
 | CommitGraph（提交图谱委托） | `test_commit_graph_delegate.cpp` | 8 |
 | GitServiceResult（Git 执行结果） | `test_gitservice_result.cpp` | 6 |
-| **合计** | | **58** |
+| GitServiceParse（Git 输出解析） | `test_gitservice_parse.cpp` | 32 |
+| **合计** | | **90** |
 
 ## 环境要求
 
@@ -41,6 +42,7 @@ ctest
 ./test_conversational_git.exe
 ./test_commit_graph.exe
 ./test_gitservice_result.exe
+./test_gitservice_parse.exe
 ```
 
 ### DCMAKE_PREFIX_PATH 示例
@@ -75,5 +77,5 @@ cp test_*.cpp ../*.h ../*.cpp /tmp/sd_test/
 |---|---|
 | `test_*.cpp` | 测试代码 |
 | `git_service_stub.cpp` | GitService 桩模块（避免链接真实的 git 调用） |
-| `CMakeLists.txt` | CMake 构建配置（6 个可执行目标） |
+| `CMakeLists.txt` | CMake 构建配置（7 个可执行目标） |
 | `run_test.bat` | Windows 一键运行脚本（本机路径，仅作者可用） |
