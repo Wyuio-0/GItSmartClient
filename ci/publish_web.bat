@@ -41,13 +41,9 @@ echo 发布完成: %WEB_ROOT%\latest.json  ->  downloads/%FILENAME%
 endlocal
 goto :eof
 
-REM ---- 用 PowerShell 计算大小/日期并安全写出 JSON ----
+REM ---- 调用独立 PS 脚本生成 JSON, 避开 cmd 内联的编码/引号坑 ----
 :genjson
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$f = Join-Path '%DL_DIR%' '%FILENAME%';" ^
-  "$size = (Get-Item $f).Length;" ^
-  "$date = (Get-Date).ToString('yyyy-MM-dd');" ^
-  "$notes = 'Jenkins build %BUILD_NUMBER% 自动构建发布。';" ^
-  "$obj = [ordered]@{ version='%APP_VERSION%'; file='downloads/%FILENAME%'; size=$size; date=$date; notes=$notes; source=$env:SRC_URL };" ^
-  "($obj | ConvertTo-Json -Compress) | Set-Content -Path (Join-Path '%WEB_ROOT%' 'latest.json') -Encoding UTF8"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0gen_latest_json.ps1" ^
+  -Version "%APP_VERSION%" -WebRoot "%WEB_ROOT%" -DlDir "%DL_DIR%" ^
+  -FileName "%FILENAME%" -Build "%BUILD_NUMBER%" -Source "%SRC_URL%"
 exit /b %ERRORLEVEL%
