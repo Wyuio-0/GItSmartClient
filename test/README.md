@@ -4,12 +4,13 @@
 
 | 模块 | 测试文件 | 用例数 |
 |---|---|---|
-| SemanticDiff（语义差异分析） | `test_semantic_diff.cpp` | 3 |
-| ConflictResolver（冲突解析器） | `test_conflict_resolver.cpp` | 1 |
-| ConversationalGit（Git 对话助手） | `test_conversational_git.cpp` | 1 |
-| CommitGraph（提交图谱委托） | `test_commit_graph_delegate.cpp` | 1 |
-| GitServiceResult（Git 执行结果） | `test_gitservice_result.cpp` | 2 |
-| **合计** | | **8** |
+| SemanticDiff（语义差异分析） | `test_semantic_diff.cpp` | 9 |
+| ConflictResolver（冲突解析器） | `test_conflict_resolver.cpp` | 11 |
+| ApplyResolutions（冲突解决方案应用） | `test_apply_resolutions.cpp` | 12 |
+| ConversationalGit（Git 对话助手） | `test_conversational_git.cpp` | 12 |
+| CommitGraph（提交图谱委托） | `test_commit_graph_delegate.cpp` | 8 |
+| GitServiceResult（Git 执行结果） | `test_gitservice_result.cpp` | 6 |
+| **合计** | | **58** |
 
 ## 环境要求
 
@@ -36,7 +37,10 @@ ctest
 # 或者单独运行
 ./test_semantic_diff.exe
 ./test_conflict_resolver.exe
+./test_apply_resolutions.exe
 ./test_conversational_git.exe
+./test_commit_graph.exe
+./test_gitservice_result.exe
 ```
 
 ### DCMAKE_PREFIX_PATH 示例
@@ -71,5 +75,5 @@ cp test_*.cpp ../*.h ../*.cpp /tmp/sd_test/
 |---|---|
 | `test_*.cpp` | 测试代码 |
 | `git_service_stub.cpp` | GitService 桩模块（避免链接真实的 git 调用） |
-| `CMakeLists.txt` | CMake 构建配置（5 个可执行目标） |
+| `CMakeLists.txt` | CMake 构建配置（6 个可执行目标） |
 | `run_test.bat` | Windows 一键运行脚本（本机路径，仅作者可用） |
