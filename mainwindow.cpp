@@ -25,6 +25,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QFrame>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -53,6 +54,9 @@
 #include <QPoint>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSet>
 #include <QSettings>
 #include <QSizePolicy>
@@ -3212,10 +3216,148 @@ void MainWindow::runAiReview()
         QMessageBox::warning(this, QStringLiteral("审查失败"),
             QStringLiteral("AI 调用失败，请检查网络和 AI 设置。"));
         refreshStatusBar(QStringLiteral("AI 审查失败"));
-    } else {
-        QMessageBox::information(this, QStringLiteral("AI 代码审查结果"), result);
-        refreshStatusBar(QStringLiteral("AI 代码审查完成"));
+        return;
     }
+    refreshStatusBar(QStringLiteral("AI 代码审查完成"));
+
+    // ── 用和 AI 对话同款风格显示审查结果 ──
+    auto *dlg = new QDialog(this);
+    dlg->setWindowTitle(QStringLiteral("AI 代码审查结果"));
+    dlg->resize(760, 640);
+    dlg->setWindowFlags(dlg->windowFlags() & ~Qt::WindowContextHelpButtonHint);
+
+    auto *root = new QVBoxLayout(dlg);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+
+    // 标题
+    auto *header = new QLabel(
+        QStringLiteral("🔍 AI 代码审查 — %1 个文件").arg(changedFiles.size()), dlg);
+    header->setStyleSheet(QStringLiteral(
+        "QLabel { font-size:15px; font-weight:700; color:#111827; "
+        "padding:16px 16px 4px 16px; background:#f0f2f5; }"));
+    root->addWidget(header);
+
+    auto *statusLbl = new QLabel(QStringLiteral("✅ 审查完成"), dlg);
+    statusLbl->setStyleSheet(QStringLiteral(
+        "QLabel { color:#6b7280; font-size:13px; padding:0 16px 8px 16px; "
+        "background:#f0f2f5; }"));
+    root->addWidget(statusLbl);
+
+    // 滚动区域
+    auto *scroll = new QScrollArea(dlg);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral(
+        "QScrollArea { background:#f0f2f5; border:none; }"));
+    auto *container = new QWidget(scroll);
+    auto *cl = new QVBoxLayout(container);
+    cl->setSpacing(10);
+    cl->setContentsMargins(14, 4, 14, 14);
+    cl->addStretch();
+    scroll->setWidget(container);
+    root->addWidget(scroll, 1);
+
+    // 底部关闭按钮
+    auto *btnFrame = new QFrame(dlg);
+    btnFrame->setStyleSheet(QStringLiteral(
+        "QFrame { background:#ffffff; border-top:1px solid #e3e8ef; }"));
+    auto *btnBar = new QHBoxLayout(btnFrame);
+    btnBar->setContentsMargins(14, 10, 14, 10);
+    btnBar->addStretch();
+    auto *closeBtn = new QPushButton(QStringLiteral("关闭"), btnFrame);
+    closeBtn->setMinimumHeight(36);
+    closeBtn->setMinimumWidth(72);
+    closeBtn->setStyleSheet(QStringLiteral(
+        "QPushButton { background:#2f6fed; color:#fff; font-weight:600; "
+        "border:none; border-radius:10px; padding:6px 20px; font-size:13px; }"
+        "QPushButton:hover { background:#1d5fe0; }"));
+    btnBar->addWidget(closeBtn);
+    root->addWidget(btnFrame);
+    connect(closeBtn, &QPushButton::clicked, dlg, &QDialog::accept);
+
+    // 解析审查结果，按严重程度分开
+    auto stripMarkdown = [](QString s) -> QString {
+        // 去掉 **加粗**、*斜体*、`行内代码`、~~删除线~~ 等 markdown 标记
+        s.remove(QRegularExpression(QStringLiteral("\\*\\*|\\*|`|~~|__")));
+        // 去掉行首的 - 和数字序号（如 "1. "）
+        s.remove(QRegularExpression(QStringLiteral("^[\\s]*[-\\d]+[\\.\\、\\)]\\s*")));
+        return s.trimmed();
+    };
+
+    QStringList criticals, warnings, suggestions, others;
+    const QStringList lines = result.split(QLatin1Char('\n'));
+    QStringList *target = &others;
+    for (const QString &line : lines) {
+        const QString t = line.trimmed();
+        if (t.startsWith(QLatin1String("[CRITICAL]"), Qt::CaseInsensitive)
+            || t.startsWith(QLatin1String("[CRITICAL]"), Qt::CaseInsensitive)) {
+            criticals << stripMarkdown(t.mid(QStringLiteral("[CRITICAL]").size()));
+            target = &criticals;
+        } else if (t.startsWith(QLatin1String("[WARNING]"), Qt::CaseInsensitive)
+                   || t.startsWith(QLatin1String("[WARN]"), Qt::CaseInsensitive)) {
+            warnings << stripMarkdown(t.mid(QStringLiteral("[WARNING]").size()));
+            target = &warnings;
+        } else if (t.startsWith(QLatin1String("[SUGGESTION]"), Qt::CaseInsensitive)
+                   || t.startsWith(QLatin1String("[SUG]"), Qt::CaseInsensitive)) {
+            suggestions << stripMarkdown(t.mid(QStringLiteral("[SUGGESTION]").size()));
+            target = &suggestions;
+        } else {
+            if (!t.isEmpty()) target->append(stripMarkdown(t));
+        }
+    }
+
+    auto addCard = [&](const QString &title, const QString &icon,
+                        const QStringList &items, const QString &accent,
+                        bool isWarning) {
+        if (items.isEmpty()) return;
+        // 移除末尾 stretch
+        if (cl->count() > 0) {
+            QLayoutItem *last = cl->itemAt(cl->count() - 1);
+            if (last->spacerItem()) { cl->removeItem(last); delete last; }
+        }
+        auto *card = new QFrame(container);
+        card->setFrameShape(QFrame::NoFrame);
+        QString bc = isWarning ? QStringLiteral("#f0c060") : QStringLiteral("#e3e8ef");
+        card->setStyleSheet(QStringLiteral(
+            "QFrame { background:#ffffff; border:1px solid %1; border-radius:12px; }").arg(bc));
+        auto *cardL = new QVBoxLayout(card);
+        cardL->setContentsMargins(16, 14, 16, 14);
+        cardL->setSpacing(8);
+        auto *tl = new QLabel(QStringLiteral("%1 %2 (%3)").arg(icon, title).arg(items.size()), card);
+        tl->setStyleSheet(QStringLiteral(
+            "QLabel { font-weight:700; font-size:12px; color:%1; "
+            "background:transparent; border:none; }").arg(accent));
+        cardL->addWidget(tl);
+        for (const QString &item : items) {
+            auto *il = new QLabel(item, card);
+            il->setWordWrap(true);
+            il->setStyleSheet(QStringLiteral(
+                "QLabel { font-size:14px; color:#1f2a37; line-height:1.6; "
+                "background:transparent; border:none; padding:4px 0 0 0; }"));
+            cardL->addWidget(il);
+        }
+        cl->addWidget(card);
+        cl->addStretch();
+    };
+
+    // 按严重程度从高到低显示
+    addCard(QStringLiteral("严重问题"), QStringLiteral("🔴"), criticals,
+            QStringLiteral("#b31d28"), true);
+    addCard(QStringLiteral("潜在风险"), QStringLiteral("🟡"), warnings,
+            QStringLiteral("#b88a00"), true);
+    addCard(QStringLiteral("改进建议"), QStringLiteral("💡"), suggestions,
+            QStringLiteral("#ea580c"), false);
+    addCard(QStringLiteral("其他说明"), QStringLiteral("📄"), others,
+            QStringLiteral("#6b7280"), false);
+
+    QTimer::singleShot(50, scroll, [scroll]() {
+        scroll->verticalScrollBar()->setValue(
+            scroll->verticalScrollBar()->maximum());
+    });
+
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->exec();
 }
 
 void MainWindow::onSemanticDiff()
