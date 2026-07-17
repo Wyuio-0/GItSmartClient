@@ -151,7 +151,8 @@ MainWindow::MainWindow(QWidget *parent)
         ui->treeFiles->setColumnCount(2);
         ui->treeFiles->setHeaderLabels(QStringList{QStringLiteral("路径"), QStringLiteral("状态")});
         ui->treeFiles->setRootIsDecorated(true);
-        ui->treeFiles->setAlternatingRowColors(true);
+        // 交错行底色在磨砂玻璃卡片上显得浑浊，关闭以保持通透。
+        ui->treeFiles->setAlternatingRowColors(false);
         ui->treeFiles->setUniformRowHeights(true);
         ui->treeFiles->setIconSize(QSize(16, 16));
         ui->treeFiles->header()->setSectionResizeMode(PathColumn, QHeaderView::Stretch);
@@ -1018,22 +1019,60 @@ QString MainWindow::searchKeyword() const
 
 QString MainWindow::describeStatus(const GitService::FileStatus &status) const
 {
+    const QChar x = status.xStatus;
+    const QChar y = status.yStatus;
+
     // 无变更的已跟踪文件
-    if (status.xStatus.isSpace() && status.yStatus.isSpace()) {
+    if (x.isSpace() && y.isSpace()) {
         return QStringLiteral("无变更");
     }
-    // 冲突（未合并）文件优先给出醒目文案，便于用户识别。
-    const QChar x = status.xStatus.toUpper();
-    const QChar y = status.yStatus.toUpper();
-    if (x == QLatin1Char('U') || y == QLatin1Char('U')
-        || (x == QLatin1Char('A') && y == QLatin1Char('A'))
-        || (x == QLatin1Char('D') && y == QLatin1Char('D'))) {
-        return QStringLiteral("⚠ 冲突");
+
+    const QChar X = x.toUpper();
+    const QChar Y = y.toUpper();
+
+    // 特殊状态优先给出明确文案，便于用户一眼识别。
+    if (X == QLatin1Char('!') && Y == QLatin1Char('!')) {
+        return QStringLiteral("已忽略");
     }
-    // 用 X/Y 的字符表达：X 表示暂存区变更，Y 表示工作树变更。
-    QString xStr = status.xStatus.isSpace() ? QStringLiteral(" ") : QString(status.xStatus);
-    QString yStr = status.yStatus.isSpace() ? QStringLiteral(" ") : QString(status.yStatus);
-    return QStringLiteral("%1%2").arg(xStr, yStr);
+    if (X == QLatin1Char('?') && Y == QLatin1Char('?')) {
+        return QStringLiteral("未跟踪");
+    }
+    if (X == QLatin1Char('U') || Y == QLatin1Char('U')
+        || (X == QLatin1Char('A') && Y == QLatin1Char('A'))
+        || (X == QLatin1Char('D') && Y == QLatin1Char('D'))) {
+        return QStringLiteral("冲突");
+    }
+
+    // 将 git 状态码翻译为中文变更类型。
+    auto typeText = [](QChar code) -> QString {
+        switch (code.toUpper().toLatin1()) {
+        case 'M': return QStringLiteral("修改");
+        case 'A': return QStringLiteral("新增");
+        case 'D': return QStringLiteral("删除");
+        case 'R': return QStringLiteral("重命名");
+        case 'C': return QStringLiteral("复制");
+        case 'T': return QStringLiteral("类型变更");
+        default:  return QString();
+        }
+    };
+
+    // X 表示暂存区（已暂存）变更，Y 表示工作树（未暂存）变更。
+    const bool staged = !x.isSpace() && X != QLatin1Char('?');
+    const bool unstaged = !y.isSpace();
+
+    // 主变更类型：优先展示工作树改动，其次暂存区改动。
+    QString type = typeText(!y.isSpace() ? y : x);
+    if (type.isEmpty()) {
+        type = QStringLiteral("变更");
+    }
+
+    if (staged && unstaged) {
+        return QStringLiteral("%1 · 部分暂存").arg(type);
+    }
+    if (staged) {
+        return QStringLiteral("%1 · 已暂存").arg(type);
+    }
+    return type;
 }
 
 QString MainWindow::summarizeAggregatedStatus(const QVector<GitService::FileStatus> &statuses) const
@@ -1186,42 +1225,79 @@ void MainWindow::refreshFileTree()
                                   ? repoName
                                   : QStringLiteral("%1 [%2]").arg(repoName, branch);
 
-    // 创建根节点（仓库名 + 分支）
+    // 创建根节点（仓库名 + 分支），加粗以突出层级。
     auto *rootItem = new QTreeWidgetItem(QStringList{rootTitle, QString()});
     rootItem->setData(PathColumn, FullPathRole, repo);
     rootItem->setData(PathColumn, KindRole, QStringLiteral("root"));
     rootItem->setExpanded(true);
+    {
+        QFont f = rootItem->font(PathColumn);
+        f.setBold(true);
+        rootItem->setFont(PathColumn, f);
+        rootItem->setForeground(PathColumn, QBrush(QColor(0x11, 0x18, 0x27)));
+    }
     ui->treeFiles->addTopLevelItem(rootItem);
 
+    // 辅助 lambda：为单个文件子项设置图标、文件名前景色与状态列样式，
+    // 使文字配色与磨砂卡片风格的圆点图标保持一致。
+    auto decorateFileItem = [this](QTreeWidgetItem *fileItem,
+                                    const GitService::FileStatus &status) {
+        fileItem->setData(PathColumn, FullPathRole, status.path);
+        fileItem->setData(PathColumn, KindRole, QStringLiteral("file"));
+        // 彩色圆点图标
+        fileItem->setIcon(PathColumn, makeGitStatusIcon(status));
+
+        const QChar x = status.xStatus.toUpper();
+        const QChar y = status.yStatus.toUpper();
+
+        // 文件名前景色：与 makeGitStatusIcon 的描边色系一致，色调偏柔和。
+        QColor nameColor(0x1f, 0x2a, 0x37);
+        if (x == QLatin1Char('U') || y == QLatin1Char('U')
+            || (x == QLatin1Char('A') && y == QLatin1Char('A'))
+            || (x == QLatin1Char('D') && y == QLatin1Char('D'))) {
+            nameColor = QColor(0xcb, 0x55, 0x21); // 冲突：橙红
+        } else if (x == QLatin1Char('?') && y == QLatin1Char('?')) {
+            nameColor = QColor(0x2d, 0x6a, 0x1e); // 未跟踪：绿
+        } else if (x == QLatin1Char('M') || y == QLatin1Char('M')) {
+            nameColor = QColor(0x8a, 0x66, 0x00); // 修改：琥珀
+        } else if (x == QLatin1Char('A') || y == QLatin1Char('A')) {
+            nameColor = QColor(0x1a, 0x7a, 0x7a); // 新增：青
+        } else if (x == QLatin1Char('D') || y == QLatin1Char('D')) {
+            nameColor = QColor(0x88, 0x88, 0x88); // 删除：灰
+        } else if (x == QLatin1Char('R') || y == QLatin1Char('R')) {
+            nameColor = QColor(0x8a, 0x5c, 0xaa); // 重命名：紫
+        }
+        fileItem->setForeground(PathColumn, QBrush(nameColor));
+
+        // 状态列：中文描述，右对齐、灰色小字，作为次要信息弱化呈现。
+        fileItem->setText(StatusColumn, describeStatus(status));
+        fileItem->setForeground(StatusColumn, QBrush(QColor(0x8a, 0x92, 0xa0)));
+        fileItem->setTextAlignment(StatusColumn, Qt::AlignRight | Qt::AlignVCenter);
+        fileItem->setToolTip(PathColumn, status.path);
+    };
+
     // 辅助 lambda：创建分类节点并添加文件子项
-    // 保留 merge2.0 的前景色 + 引入 frontend 的 git 状态图标
     auto createCategoryNode = [&](QTreeWidgetItem *parent,
                                    const QString &title,
                                    const QVector<GitService::FileStatus> &files) {
         if (files.isEmpty()) {
             return;
         }
-        auto *catItem = new QTreeWidgetItem(parent, QStringList{title, QString()});
+        // 分类节点标题附带文件数量，便于快速概览。
+        auto *catItem = new QTreeWidgetItem(
+            parent, QStringList{QStringLiteral("%1 (%2)").arg(title).arg(files.size()), QString()});
         catItem->setData(PathColumn, KindRole, QStringLiteral("category"));
         catItem->setExpanded(true);
+        {
+            QFont f = catItem->font(PathColumn);
+            f.setBold(true);
+            catItem->setFont(PathColumn, f);
+            catItem->setForeground(PathColumn, QBrush(QColor(0x4b, 0x55, 0x63)));
+        }
         for (const GitService::FileStatus &status : files) {
             const QString fileName = QFileInfo(status.path).fileName();
-            auto *fileItem = new QTreeWidgetItem(catItem,
-                                                  QStringList{fileName, describeStatus(status)});
-            fileItem->setData(PathColumn, FullPathRole, status.path);
-            fileItem->setData(PathColumn, KindRole, QStringLiteral("file"));
-            // frontend: 彩色圆点图标
-            fileItem->setIcon(PathColumn, makeGitStatusIcon(status));
-            // merge2.0: 前景色区分
-            if (status.xStatus == QLatin1Char('?') && status.yStatus == QLatin1Char('?')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::darkGreen));
-            } else if (status.xStatus == QLatin1Char('M') || status.yStatus == QLatin1Char('M')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::darkRed));
-            } else if (status.xStatus == QLatin1Char('A') || status.yStatus == QLatin1Char('A')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::darkCyan));
-            } else if (status.xStatus == QLatin1Char('D') || status.yStatus == QLatin1Char('D')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::gray));
-            }
+            auto *fileItem = new QTreeWidgetItem(catItem, QStringList{fileName, QString()});
+            decorateFileItem(fileItem, status);
         }
     };
 
@@ -1229,19 +1305,8 @@ void MainWindow::refreshFileTree()
     if (!rootFiles.isEmpty()) {
         for (const GitService::FileStatus &status : rootFiles) {
             const QString fileName = QFileInfo(status.path).fileName();
-            auto *fileItem = new QTreeWidgetItem(rootItem,
-                                                  QStringList{fileName, describeStatus(status)});
-            fileItem->setData(PathColumn, FullPathRole, status.path);
-            fileItem->setData(PathColumn, KindRole, QStringLiteral("file"));
-            if (status.xStatus == QLatin1Char('?') && status.yStatus == QLatin1Char('?')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::darkGreen));
-            } else if (status.xStatus == QLatin1Char('M') || status.yStatus == QLatin1Char('M')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::darkRed));
-            } else if (status.xStatus == QLatin1Char('A') || status.yStatus == QLatin1Char('A')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::darkCyan));
-            } else if (status.xStatus == QLatin1Char('D') || status.yStatus == QLatin1Char('D')) {
-                fileItem->setForeground(PathColumn, QBrush(Qt::gray));
-            }
+            auto *fileItem = new QTreeWidgetItem(rootItem, QStringList{fileName, QString()});
+            decorateFileItem(fileItem, status);
         }
     }
 

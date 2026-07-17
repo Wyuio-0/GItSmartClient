@@ -242,8 +242,9 @@ QTreeWidget, QListWidget {
 }
 
 QTreeWidget::item, QListWidget::item {
-    padding: 5px 4px;
+    padding: 6px 4px;
     border-radius: 6px;
+    margin: 1px 0;
 }
 
 QTreeWidget::item:selected, QListWidget::item:selected {
@@ -252,7 +253,7 @@ QTreeWidget::item:selected, QListWidget::item:selected {
 }
 
 QTreeWidget::item:hover, QListWidget::item:hover {
-    background-color: #f3f5f9;
+    background-color: #eef2f9;
 }
 
 QHeaderView::section {
