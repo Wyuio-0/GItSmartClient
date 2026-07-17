@@ -109,6 +109,8 @@ QString decryptApiKey(const QString &stored)
     return QString::fromUtf8(QByteArray::fromBase64(payload.toLatin1()));
 }
 
+} // namespace
+
 void saveAIConfig(const QString &apiUrl, const QString &apiKey,
                   const QString &model, int timeout)
 {
