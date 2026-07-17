@@ -5,13 +5,13 @@
 | 模块 | 测试文件 | 用例数 |
 |---|---|---|
 | SemanticDiff（语义差异分析） | `test_semantic_diff.cpp` | 9 |
-| ConflictResolver（冲突解析器） | `test_conflict_resolver.cpp` | 11 |
+| ConflictResolver（冲突解析器） | `test_conflict_resolver.cpp` | 22 |
 | ApplyResolutions（冲突解决方案应用） | `test_apply_resolutions.cpp` | 12 |
 | ConversationalGit（Git 对话助手） | `test_conversational_git.cpp` | 12 |
-| CommitGraph（提交图谱委托） | `test_commit_graph_delegate.cpp` | 8 |
+| CommitGraph（提交图谱委托） | `test_commit_graph_delegate.cpp` | 20 |
 | GitServiceResult（Git 执行结果） | `test_gitservice_result.cpp` | 6 |
 | GitServiceParse（Git 输出解析） | `test_gitservice_parse.cpp` | 32 |
-| **合计** | | **90** |
+| **合计** | | **113** |
 
 ## 环境要求
 

@@ -52,6 +52,22 @@ private slots:
     void testLaneColor_basic();
     void testLaneColor_wrapAround();
     void testLaneColor_negativeIndex();
+
+    // ── parseRefs ──
+    void testParseRefs_empty();
+    void testParseRefs_headArrow();       // HEAD -> main
+    void testParseRefs_headOnly();        // HEAD (detached)
+    void testParseRefs_tag();             // tag: v1.0.0
+    void testParseRefs_localBranch();
+    void testParseRefs_remoteBranch();
+    void testParseRefs_mixedRefs();       // 混合多种引用
+
+    // ── badgeColors ──
+    void testBadgeColors_head();
+    void testBadgeColors_localBranch();
+    void testBadgeColors_remoteBranch();
+    void testBadgeColors_tag();
+    void testBadgeColors_unknownKind();
 };
 
 // ══════════════════════════════════════════════════════════════════════
@@ -217,6 +233,154 @@ void TestCommitGraphDelegate::testLaneColor_negativeIndex()
     // 负索引应视为 0
     QCOMPARE(CommitGraphDelegate::laneColor(-1), CommitGraphDelegate::laneColor(0));
     QCOMPARE(CommitGraphDelegate::laneColor(-5), CommitGraphDelegate::laneColor(0));
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  parseRefs 测试
+// ══════════════════════════════════════════════════════════════════════
+
+void TestCommitGraphDelegate::testParseRefs_empty()
+{
+    const QVector<RefBadge> badges = CommitGraphDelegate::parseRefs({});
+    QVERIFY(badges.isEmpty());
+
+    const QVector<RefBadge> badges2 = CommitGraphDelegate::parseRefs(
+        {QString(), QStringLiteral("  ")});
+    QVERIFY(badges2.isEmpty());
+}
+
+void TestCommitGraphDelegate::testParseRefs_headArrow()
+{
+    // "HEAD -> main" → kind=0（当前分支），text="main"
+    const QVector<RefBadge> badges = CommitGraphDelegate::parseRefs(
+        {QStringLiteral("HEAD -> main")});
+
+    QCOMPARE(badges.size(), 1);
+    QCOMPARE(badges[0].kind, 0);
+    QCOMPARE(badges[0].text, QStringLiteral("main"));
+}
+
+void TestCommitGraphDelegate::testParseRefs_headOnly()
+{
+    // detached HEAD 状态："HEAD" → kind=0, text="HEAD"
+    const QVector<RefBadge> badges = CommitGraphDelegate::parseRefs(
+        {QStringLiteral("HEAD")});
+
+    QCOMPARE(badges.size(), 1);
+    QCOMPARE(badges[0].kind, 0);
+    QCOMPARE(badges[0].text, QStringLiteral("HEAD"));
+}
+
+void TestCommitGraphDelegate::testParseRefs_tag()
+{
+    // "tag: v1.0.0" → kind=3（标签），text="v1.0.0"
+    const QVector<RefBadge> badges = CommitGraphDelegate::parseRefs(
+        {QStringLiteral("tag: v1.0.0")});
+
+    QCOMPARE(badges.size(), 1);
+    QCOMPARE(badges[0].kind, 3);
+    QCOMPARE(badges[0].text, QStringLiteral("v1.0.0"));
+}
+
+void TestCommitGraphDelegate::testParseRefs_localBranch()
+{
+    // 纯分支名（无前缀）→ kind=1（本地分支）
+    const QVector<RefBadge> badges = CommitGraphDelegate::parseRefs(
+        {QStringLiteral("feature-login")});
+
+    QCOMPARE(badges.size(), 1);
+    QCOMPARE(badges[0].kind, 1);
+    QCOMPARE(badges[0].text, QStringLiteral("feature-login"));
+}
+
+void TestCommitGraphDelegate::testParseRefs_remoteBranch()
+{
+    // "origin/main" → kind=2（远程分支）
+    const QVector<RefBadge> badges = CommitGraphDelegate::parseRefs(
+        {QStringLiteral("origin/main")});
+
+    QCOMPARE(badges.size(), 1);
+    QCOMPARE(badges[0].kind, 2);
+    QCOMPARE(badges[0].text, QStringLiteral("origin/main"));
+}
+
+void TestCommitGraphDelegate::testParseRefs_mixedRefs()
+{
+    // 模拟一个提交同时有 HEAD 指向、标签和远程分支
+    const QStringList refs = {
+        QStringLiteral("HEAD -> main"),
+        QStringLiteral("tag: v2.0.0"),
+        QStringLiteral("origin/main"),
+        QStringLiteral("origin/develop")
+    };
+
+    const QVector<RefBadge> badges = CommitGraphDelegate::parseRefs(refs);
+
+    QCOMPARE(badges.size(), 4);
+    QCOMPARE(badges[0].kind, 0);  // HEAD -> main
+    QCOMPARE(badges[0].text, QStringLiteral("main"));
+    QCOMPARE(badges[1].kind, 3);  // tag
+    QCOMPARE(badges[1].text, QStringLiteral("v2.0.0"));
+    QCOMPARE(badges[2].kind, 2);  // origin/main
+    QCOMPARE(badges[3].kind, 2);  // origin/develop
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  badgeColors 测试
+// ══════════════════════════════════════════════════════════════════════
+
+void TestCommitGraphDelegate::testBadgeColors_head()
+{
+    QColor bg, fg;
+    CommitGraphDelegate::badgeColors(0, &bg, &fg);
+
+    // HEAD/当前分支：蓝色背景，白色前景
+    QCOMPARE(bg, QColor("#2f6fed"));
+    QCOMPARE(fg, QColor("#ffffff"));
+}
+
+void TestCommitGraphDelegate::testBadgeColors_localBranch()
+{
+    QColor bg, fg;
+    CommitGraphDelegate::badgeColors(1, &bg, &fg);
+
+    // 本地分支：浅蓝背景，蓝色前景
+    QCOMPARE(bg, QColor("#e5edfd"));
+    QCOMPARE(fg, QColor("#2f6fed"));
+}
+
+void TestCommitGraphDelegate::testBadgeColors_remoteBranch()
+{
+    QColor bg, fg;
+    CommitGraphDelegate::badgeColors(2, &bg, &fg);
+
+    // 远程分支：浅绿背景，绿色前景
+    QCOMPARE(bg, QColor("#e8f5ec"));
+    QCOMPARE(fg, QColor("#16a34a"));
+}
+
+void TestCommitGraphDelegate::testBadgeColors_tag()
+{
+    QColor bg, fg;
+    CommitGraphDelegate::badgeColors(3, &bg, &fg);
+
+    // 标签：浅橙背景，橙色前景
+    QCOMPARE(bg, QColor("#fdf0e0"));
+    QCOMPARE(fg, QColor("#d97706"));
+}
+
+void TestCommitGraphDelegate::testBadgeColors_unknownKind()
+{
+    QColor bg, fg;
+    // kind=99 等未知类型 → 默认灰
+    CommitGraphDelegate::badgeColors(99, &bg, &fg);
+    QCOMPARE(bg, QColor("#eef1f5"));
+    QCOMPARE(fg, QColor("#4b5563"));
+
+    // 负数也应走 default
+    CommitGraphDelegate::badgeColors(-1, &bg, &fg);
+    QCOMPARE(bg, QColor("#eef1f5"));
+    QCOMPARE(fg, QColor("#4b5563"));
 }
 
 QTEST_MAIN(TestCommitGraphDelegate)

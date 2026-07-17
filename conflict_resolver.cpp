@@ -12,7 +12,7 @@
 //  解析文件的冲突标记（<<<<<<< ======= >>>>>>>）
 // ═══════════════════════════════════════════════════════════════════
 
-static QVector<ConflictBlock> parseConflictMarkers(const QString &content)
+QVector<ConflictBlock> ConflictResolver::parseConflictMarkers(const QString &content)
 {
     QVector<ConflictBlock> blocks;
     const QStringList lines = content.split(QStringLiteral("\n"));
@@ -94,7 +94,7 @@ QVector<ConflictFile> ConflictResolver::detectConflicts(const QString &repoPath,
             file.close();
         }
 
-        cf.blocks = parseConflictMarkers(cf.fullContent);
+        cf.blocks = ConflictResolver::parseConflictMarkers(cf.fullContent);
         if (!cf.blocks.isEmpty()) {
             result.append(cf);
         }

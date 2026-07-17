@@ -183,7 +183,7 @@ static void drawEdge(QPainter *p, const QRect &rect, const GraphEdge &e)
 }
 
 // 将 git 的 %D 引用字符串解析为结构化标签。
-static QVector<RefBadge> parseRefs(const QStringList &refs)
+QVector<RefBadge> CommitGraphDelegate::parseRefs(const QStringList &refs)
 {
     QVector<RefBadge> badges;
     for (const QString &raw : refs) {
@@ -215,7 +215,7 @@ static QVector<RefBadge> parseRefs(const QStringList &refs)
 }
 
 // 引用胶囊的配色：{背景, 前景}。
-static void badgeColors(int kind, QColor *bg, QColor *fg)
+void CommitGraphDelegate::badgeColors(int kind, QColor *bg, QColor *fg)
 {
     switch (kind) {
     case 0: *bg = QColor("#2f6fed"); *fg = QColor("#ffffff"); break; // HEAD/当前分支
