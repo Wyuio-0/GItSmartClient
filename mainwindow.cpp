@@ -3092,7 +3092,20 @@ void MainWindow::runAiReview()
         if (s.xStatus.isSpace() && s.yStatus.isSpace())
             continue;
         changedFiles << QStringLiteral("%1 (%2)").arg(s.path, describeStatus(s));
-        QString diff = getFileDiff(m_currentRepoPath, s.path);
+        // 同时获取 工作区 diff 和 暂存区 diff
+        QString workDiff = GitService::runGitCommand(
+            m_currentRepoPath,
+            {QStringLiteral("diff"), QStringLiteral("-U5"), QStringLiteral("--"), s.path},
+            10000).standardOutput;
+        QString stagedDiff = GitService::runGitCommand(
+            m_currentRepoPath,
+            {QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("-U5"), QStringLiteral("--"), s.path},
+            10000).standardOutput;
+        QString diff;
+        if (!stagedDiff.trimmed().isEmpty())
+            diff += QStringLiteral("--- 暂存区变更 ---\n%1").arg(stagedDiff);
+        if (!workDiff.trimmed().isEmpty())
+            diff += QStringLiteral("--- 工作区变更 ---\n%1").arg(workDiff);
         if (!diff.isEmpty())
             fileDiffs << QStringLiteral("=== %1 ===\n%2").arg(s.path, diff);
     }
