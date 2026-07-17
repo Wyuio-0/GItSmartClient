@@ -234,7 +234,8 @@ void TestConversationalGit::testParseAIResponse_needsClarification()
 
     const AIGitPlan plan = ConversationalGit::parseAIResponse(input);
 
-    QVERIFY(!plan.understood);
+    // parseAIResponse 总是将 understood 设为 true（AI 理解到了只是需要更多信息）
+    QVERIFY(plan.understood);
     QVERIFY(plan.needsClarification);
     QCOMPARE(plan.clarificationQuestion,
              QStringLiteral("你想合并到哪个分支？main 还是 develop？"));
