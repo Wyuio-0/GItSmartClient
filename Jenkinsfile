@@ -73,8 +73,18 @@ pipeline {
                         }
                     }
                 }
+                stage('发布到下载页(本机 Web)') {
+                    steps {
+                        // 复制安装包到本机固定 Web 根目录并刷新 latest.json；
+                        // WEB_ROOT 在 Jenkins 工作区之外，故 cleanWs 不会清掉它。
+                        bat 'ci\\publish_web.bat %APP_VERSION% installer_output\\GitUIClient-Setup-%APP_VERSION%.exe'
+                    }
+                }
             }
-            post { always { cleanWs() } }
+            // Windows 上新编译的 exe/dll 常被 Defender 实时扫描或残留句柄短暂占用，
+            // cleanWs 默认只重试 3 次×0.1s 易失败。notFailBuild 让清理失败不拖垮整条流水线
+            // （产物此时已归档、Release 已发布）；关闭延迟擦除，直接同步删除更稳。
+            post { always { cleanWs notFailBuild: true, disableDeferredWipeout: true } }
         }
     }
 

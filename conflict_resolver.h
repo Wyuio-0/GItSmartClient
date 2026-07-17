@@ -52,6 +52,10 @@ public:
     // 将已接受的 resolution 应用到文件，返回无冲突的完整文件内容
     static QString applyResolutions(const ConflictFile &file,
                                      const QVector<ConflictResolution> &accepted);
+
+    /// 解析文件内容中的冲突标记（<<<<<<<  =======  >>>>>>>），返回冲突块列表。
+    /// 纯字符串操作，不依赖 Git 或文件系统。
+    static QVector<ConflictBlock> parseConflictMarkers(const QString &content);
 };
 
 #endif // CONFLICT_RESOLVER_H

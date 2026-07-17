@@ -67,6 +67,13 @@ public:
     // 泳道调色板中第 index 种颜色。
     static QColor laneColor(int index);
 
+    /// 将 git 的 %D 引用字符串列表解析为结构化引用标签。
+    static QVector<RefBadge> parseRefs(const QStringList &refs);
+
+    /// 引用标签配色：kind → {背景色, 前景色}。
+    /// 0=HEAD, 1=本地分支, 2=远程分支, 3=标签。
+    static void badgeColors(int kind, QColor *bg, QColor *fg);
+
 private:
     void paintTextArea(QPainter *painter, const QStyleOptionViewItem &option,
                        const QModelIndex &index, int left, int right) const;

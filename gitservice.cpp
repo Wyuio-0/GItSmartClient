@@ -281,12 +281,20 @@ GitService::Result GitService::readFileStatus(const QString &repoPath,
         return result;
     }
 
-    if (files == nullptr) {
-        return result;
+    if (files != nullptr) {
+        parseFileStatus(result.standardOutput, files);
     }
+    return result;
+}
 
-    const QStringList lines = result.standardOutput.split(QStringLiteral("\n"),
-                                                            Qt::SkipEmptyParts);
+void GitService::parseFileStatus(const QString &porcelainOutput,
+                                  QVector<FileStatus> *files)
+{
+    if (files == nullptr) return;
+    files->clear();
+
+    const QStringList lines = porcelainOutput.split(QStringLiteral("\n"),
+                                                      Qt::SkipEmptyParts);
     for (const QString &line : lines) {
         if (line.size() < 3) {
             continue;
@@ -308,7 +316,6 @@ GitService::Result GitService::readFileStatus(const QString &repoPath,
         }
         files->append(FileStatus{path, x, y});
     }
-    return result;
 }
 
 GitService::Result GitService::listTrackedFiles(const QString &repoPath,
@@ -393,12 +400,20 @@ GitService::Result GitService::listRemotes(const QString &repoPath,
         return result;
     }
 
-    if (remotes == nullptr) {
-        return result;
+    if (remotes != nullptr) {
+        parseRemotes(result.standardOutput, remotes);
     }
+    return result;
+}
 
-    const QStringList lines = result.standardOutput.split(QStringLiteral("\n"),
-                                                            Qt::SkipEmptyParts);
+void GitService::parseRemotes(const QString &remoteOutput,
+                               QVector<RemoteInfo> *remotes)
+{
+    if (remotes == nullptr) return;
+    remotes->clear();
+
+    const QStringList lines = remoteOutput.split(QStringLiteral("\n"),
+                                                   Qt::SkipEmptyParts);
     QMap<QString, RemoteInfo> infoMap;
     for (const QString &line : lines) {
         // 格式: <name>\t<url> (fetch)  或  <name>\t<url> (push)
@@ -441,7 +456,6 @@ GitService::Result GitService::listRemotes(const QString &repoPath,
     for (const RemoteInfo &info : infoMap) {
         remotes->append(info);
     }
-    return result;
 }
 
 GitService::Result GitService::addRemote(const QString &repoPath,
@@ -511,12 +525,20 @@ GitService::Result GitService::listBranches(const QString &repoPath,
         return result;
     }
 
-    if (branches == nullptr) {
-        return result;
+    if (branches != nullptr) {
+        parseBranches(result.standardOutput, branches);
     }
+    return result;
+}
 
-    const QStringList lines = result.standardOutput.split(QStringLiteral("\n"),
-                                                            Qt::SkipEmptyParts);
+void GitService::parseBranches(const QString &branchOutput,
+                                QVector<BranchInfo> *branches)
+{
+    if (branches == nullptr) return;
+    branches->clear();
+
+    const QStringList lines = branchOutput.split(QStringLiteral("\n"),
+                                                  Qt::SkipEmptyParts);
     for (const QString &line : lines) {
         BranchInfo info;
         QString name = line.trimmed();
@@ -540,7 +562,6 @@ GitService::Result GitService::listBranches(const QString &repoPath,
         info.name = name;
         branches->append(info);
     }
-    return result;
 }
 
 GitService::Result GitService::switchBranch(const QString &repoPath,
@@ -1034,14 +1055,26 @@ GitService::Result GitService::getCommitLog(const QString &repoPath,
         return result;
     }
 
-    QString output = result.standardOutput;
-    if (output.isEmpty()) {
-        return result;
+    if (commits != nullptr) {
+        parseCommitLog(result.standardOutput, commits);
     }
+    return result;
+}
 
-    QStringList commitBlocks = output.split(commitSep, Qt::SkipEmptyParts);
+void GitService::parseCommitLog(const QString &logOutput,
+                                 QVector<CommitInfo> *commits)
+{
+    if (commits == nullptr) return;
+    commits->clear();
+
+    if (logOutput.isEmpty()) return;
+
+    const QString sep = QStringLiteral("\x1f");
+    const QString commitSep = QStringLiteral("\x1e");
+
+    const QStringList commitBlocks = logOutput.split(commitSep, Qt::SkipEmptyParts);
     for (const QString &block : commitBlocks) {
-        QStringList fields = block.split(sep);
+        const QStringList fields = block.split(sep);
         if (fields.size() < 9) {
             continue;
         }
@@ -1079,8 +1112,6 @@ GitService::Result GitService::getCommitLog(const QString &repoPath,
         }
         commits->append(commit);
     }
-
-    return result;
 }
 
 GitService::Result GitService::getCommitDetail(const QString &repoPath,
