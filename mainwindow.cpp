@@ -3230,7 +3230,6 @@ void MainWindow::runAiReview()
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    // 标题
     auto *header = new QLabel(
         QStringLiteral("🔍 AI 代码审查 — %1 个文件").arg(changedFiles.size()), dlg);
     header->setStyleSheet(QStringLiteral(
@@ -3244,7 +3243,6 @@ void MainWindow::runAiReview()
         "background:#f0f2f5; }"));
     root->addWidget(statusLbl);
 
-    // 滚动区域
     auto *scroll = new QScrollArea(dlg);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -3258,7 +3256,6 @@ void MainWindow::runAiReview()
     scroll->setWidget(container);
     root->addWidget(scroll, 1);
 
-    // 底部关闭按钮
     auto *btnFrame = new QFrame(dlg);
     btnFrame->setStyleSheet(QStringLiteral(
         "QFrame { background:#ffffff; border-top:1px solid #e3e8ef; }"));
@@ -3276,51 +3273,53 @@ void MainWindow::runAiReview()
     root->addWidget(btnFrame);
     connect(closeBtn, &QPushButton::clicked, dlg, &QDialog::accept);
 
-    // 解析审查结果，按严重程度分开
-    auto stripMarkdown = [](QString s) -> QString {
-        // 去掉 **加粗**、*斜体*、`行内代码`、~~删除线~~ 等 markdown 标记
-        s.remove(QRegularExpression(QStringLiteral("\\*\\*|\\*|`|~~|__")));
-        // 去掉行首的 - 和数字序号（如 "1. "）
-        s.remove(QRegularExpression(QStringLiteral("^[\\s]*[-\\d]+[\\.\\、\\)]\\s*")));
-        return s.trimmed();
+    // ── 和 AI 语义同款版块卡片 ──
+    QString clean = result;
+    clean.remove(QLatin1Char('\r'));
+    const QStringList rawLines = clean.split(QLatin1Char('\n'));
+
+    auto stripMark = [](QString t) {
+        t.remove(QRegularExpression(QStringLiteral("[\\*`~_]")));
+        return t.trimmed();
     };
 
     QStringList criticals, warnings, suggestions, others;
-    const QStringList lines = result.split(QLatin1Char('\n'));
     QStringList *target = &others;
-    for (const QString &line : lines) {
+    for (const QString &line : rawLines) {
         const QString t = line.trimmed();
-        if (t.startsWith(QLatin1String("[CRITICAL]"), Qt::CaseInsensitive)
-            || t.startsWith(QLatin1String("[CRITICAL]"), Qt::CaseInsensitive)) {
-            criticals << stripMarkdown(t.mid(QStringLiteral("[CRITICAL]").size()));
+        if (t.isEmpty()) continue;
+        if (t.startsWith(QLatin1String("[CRITICAL]"), Qt::CaseInsensitive)) {
+            criticals << stripMark(t.mid(10));
             target = &criticals;
         } else if (t.startsWith(QLatin1String("[WARNING]"), Qt::CaseInsensitive)
                    || t.startsWith(QLatin1String("[WARN]"), Qt::CaseInsensitive)) {
-            warnings << stripMarkdown(t.mid(QStringLiteral("[WARNING]").size()));
+            warnings << stripMark(t.mid(9));
             target = &warnings;
         } else if (t.startsWith(QLatin1String("[SUGGESTION]"), Qt::CaseInsensitive)
                    || t.startsWith(QLatin1String("[SUG]"), Qt::CaseInsensitive)) {
-            suggestions << stripMarkdown(t.mid(QStringLiteral("[SUGGESTION]").size()));
+            suggestions << stripMark(t.mid(11));
             target = &suggestions;
+        } else if (t.startsWith(QLatin1String("[INFO]"), Qt::CaseInsensitive)) {
+            others << stripMark(t.mid(6));
+            target = &others;
         } else {
-            if (!t.isEmpty()) target->append(stripMarkdown(t));
+            target->append(stripMark(t));
         }
     }
 
     auto addCard = [&](const QString &title, const QString &icon,
                         const QStringList &items, const QString &accent,
-                        bool isWarning) {
+                        bool isWarn) {
         if (items.isEmpty()) return;
-        // 移除末尾 stretch
         if (cl->count() > 0) {
             QLayoutItem *last = cl->itemAt(cl->count() - 1);
             if (last->spacerItem()) { cl->removeItem(last); delete last; }
         }
         auto *card = new QFrame(container);
         card->setFrameShape(QFrame::NoFrame);
-        QString bc = isWarning ? QStringLiteral("#f0c060") : QStringLiteral("#e3e8ef");
         card->setStyleSheet(QStringLiteral(
-            "QFrame { background:#ffffff; border:1px solid %1; border-radius:12px; }").arg(bc));
+            "QFrame { background:#ffffff; border:1px solid %1; border-radius:12px; }")
+            .arg(isWarn ? "#f0c060" : "#e3e8ef"));
         auto *cardL = new QVBoxLayout(card);
         cardL->setContentsMargins(16, 14, 16, 14);
         cardL->setSpacing(8);
@@ -3332,6 +3331,7 @@ void MainWindow::runAiReview()
         for (const QString &item : items) {
             auto *il = new QLabel(item, card);
             il->setWordWrap(true);
+            il->setTextInteractionFlags(Qt::TextSelectableByMouse);
             il->setStyleSheet(QStringLiteral(
                 "QLabel { font-size:14px; color:#1f2a37; line-height:1.6; "
                 "background:transparent; border:none; padding:4px 0 0 0; }"));
@@ -3341,7 +3341,6 @@ void MainWindow::runAiReview()
         cl->addStretch();
     };
 
-    // 按严重程度从高到低显示
     addCard(QStringLiteral("严重问题"), QStringLiteral("🔴"), criticals,
             QStringLiteral("#b31d28"), true);
     addCard(QStringLiteral("潜在风险"), QStringLiteral("🟡"), warnings,
