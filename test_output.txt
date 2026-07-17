@@ -1,0 +1,34 @@
+********* Start testing of TestAiHelper *********
+Config: Using QtTest library 6.11.1, Qt 6.11.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 13.1.0), windows 11
+PASS   : TestAiHelper::initTestCase()
+PASS   : TestAiHelper::testSaveAndGetAllFields()
+PASS   : TestAiHelper::testSaveAndGetKeyChinese()
+PASS   : TestAiHelper::testSaveAndGetKeySpecialChars()
+PASS   : TestAiHelper::testSaveAndGetVeryLongKey()
+PASS   : TestAiHelper::testSaveAndGetEmptyKey()
+PASS   : TestAiHelper::testSaveAndGetEmptyUrl()
+PASS   : TestAiHelper::testSaveAndGetEmptyModel()
+PASS   : TestAiHelper::testSaveAndGetZeroTimeout()
+PASS   : TestAiHelper::testSaveAndGetMaxTimeout()
+PASS   : TestAiHelper::testSaveAndGetNegativeTimeout()
+PASS   : TestAiHelper::testDefaultUrl()
+PASS   : TestAiHelper::testDefaultKey()
+PASS   : TestAiHelper::testDefaultModel()
+PASS   : TestAiHelper::testDefaultTimeout()
+PASS   : TestAiHelper::testLegacyPlaintextKey()
+PASS   : TestAiHelper::testLegacyPlaintextEmpty()
+PASS   : TestAiHelper::testStoredValueHasEncryptPrefix()
+PASS   : TestAiHelper::testBase64EncodedKeyRoundTrip()
+FAIL!  : TestAiHelper::testBase64EncodedChineseKey() Compared values are not the same
+   Actual   (getAIApiKey())                 : "\u4E2D\u6587\u5BC6\u91F1"
+   Expected (QStringLiteral("中文密钥")): "\u4E2D\u6587\u5BC6\u94A5"
+D:/study notes/shujia/完整版/发布版2/test/test_ai_helper.cpp(264) : failure location
+PASS   : TestAiHelper::testMalformedEncryptedKey()
+PASS   : TestAiHelper::testGetFileDiff_emptyRepoPath()
+PASS   : TestAiHelper::testGetFileDiff_emptyFilePath()
+PASS   : TestAiHelper::testGetFileDiff_bothEmpty()
+PASS   : TestAiHelper::testOverwriteConfig()
+PASS   : TestAiHelper::testPartialOverwrite()
+PASS   : TestAiHelper::cleanupTestCase()
+Totals: 26 passed, 1 failed, 0 skipped, 0 blacklisted, 61ms
+********* Finished testing of TestAiHelper *********
